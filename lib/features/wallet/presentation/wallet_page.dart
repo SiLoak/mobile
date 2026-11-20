@@ -31,13 +31,15 @@ class WalletPage extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
-                    'Saldo tersedia',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.8),
+                  Expanded(
+                    child: Text(
+                      'Saldo tersedia',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.8),
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: AppSpacing.sm),
                   Text(
                     'SiLoak Wallet',
                     style: theme.textTheme.bodySmall?.copyWith(
@@ -59,7 +61,7 @@ class WalletPage extends StatelessWidget {
                 runSpacing: AppSpacing.sm,
                 children: [
                   FilledButton(
-                    onPressed: () => context.go(AppRoutes.walletWithdraw),
+                    onPressed: () => context.push(AppRoutes.walletWithdraw),
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: AppColors.navy,
@@ -67,7 +69,7 @@ class WalletPage extends StatelessWidget {
                     child: const Text('Tarik saldo'),
                   ),
                   OutlinedButton(
-                    onPressed: () => context.go(AppRoutes.walletDonate),
+                    onPressed: () => context.push(AppRoutes.walletDonate),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white,
                       side: const BorderSide(color: Colors.white, width: 1.2),

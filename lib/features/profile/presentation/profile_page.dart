@@ -81,37 +81,39 @@ class ProfilePage extends StatelessWidget {
                 _MenuTile(
                   icon: Icons.manage_accounts_outlined,
                   label: 'Ubah profil',
-                  onTap: () => context.go(editPath),
+                  onTap: () => context.push(editPath),
                 ),
                 const Divider(),
                 _MenuTile(
                   icon: Icons.history_rounded,
                   label: 'Riwayat aktivitas',
-                  onTap: () => context.go(
-                    isCollector
-                        ? AppRoutes.collectorHistory
-                        : AppRoutes.history,
-                  ),
+                  onTap: () {
+                    if (isCollector) {
+                      context.go(AppRoutes.collectorHistory);
+                    } else {
+                      context.push(AppRoutes.history);
+                    }
+                  },
                 ),
                 if (!isCollector) ...[
                   const Divider(),
                   _MenuTile(
                     icon: Icons.location_on_outlined,
                     label: 'Titik pengumpulan',
-                    onTap: () => context.go(AppRoutes.location),
+                    onTap: () => context.push(AppRoutes.location),
                   ),
                 ],
                 const Divider(),
                 _MenuTile(
                   icon: Icons.description_outlined,
                   label: 'Syarat & Ketentuan',
-                  onTap: () => context.go(AppRoutes.terms),
+                  onTap: () => context.push(AppRoutes.terms),
                 ),
                 const Divider(),
                 _MenuTile(
                   icon: Icons.privacy_tip_outlined,
                   label: 'Kebijakan Privasi',
-                  onTap: () => context.go(AppRoutes.privacy),
+                  onTap: () => context.push(AppRoutes.privacy),
                 ),
               ],
             ),

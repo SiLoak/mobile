@@ -4,6 +4,7 @@ import 'package:siloak_mobile/app/navigation/shell_destination.dart';
 import 'package:siloak_mobile/app/router/app_routes.dart';
 import 'package:siloak_mobile/app/theme/app_colors.dart';
 import 'package:siloak_mobile/app/theme/app_spacing.dart';
+import 'package:siloak_mobile/core/models/user_role.dart';
 import 'package:siloak_mobile/core/session/session_scope.dart';
 
 class AppDrawer extends StatelessWidget {
@@ -88,6 +89,26 @@ class AppDrawer extends StatelessWidget {
                         context.go(destination.path);
                       },
                     ),
+                  if (session.role == UserRole.giver) ...[
+                    _DrawerTile(
+                      icon: Icons.history_rounded,
+                      label: 'Riwayat',
+                      selected: currentPath == AppRoutes.history,
+                      onTap: () {
+                        Navigator.pop(context);
+                        context.push(AppRoutes.history);
+                      },
+                    ),
+                    _DrawerTile(
+                      icon: Icons.location_on_outlined,
+                      label: 'Titik pengumpulan',
+                      selected: currentPath == AppRoutes.location,
+                      onTap: () {
+                        Navigator.pop(context);
+                        context.push(AppRoutes.location);
+                      },
+                    ),
+                  ],
                   const Divider(),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
@@ -104,7 +125,7 @@ class AppDrawer extends StatelessWidget {
                     selected: currentPath == AppRoutes.terms,
                     onTap: () {
                       Navigator.pop(context);
-                      context.go(AppRoutes.terms);
+                      context.push(AppRoutes.terms);
                     },
                   ),
                   _DrawerTile(
@@ -113,7 +134,7 @@ class AppDrawer extends StatelessWidget {
                     selected: currentPath == AppRoutes.privacy,
                     onTap: () {
                       Navigator.pop(context);
-                      context.go(AppRoutes.privacy);
+                      context.push(AppRoutes.privacy);
                     },
                   ),
                 ],

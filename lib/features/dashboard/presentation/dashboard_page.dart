@@ -56,25 +56,25 @@ class DashboardPage extends StatelessWidget {
               icon: Icons.directions_walk_rounded,
               title: 'Antar sendiri',
               description: 'Bawa barang ke titik pengumpulan.',
-              onTap: () => context.go(AppRoutes.wasteNew),
+              onTap: () => context.push(AppRoutes.wasteNew),
             ),
             _QuickActionCard(
               icon: Icons.local_shipping_rounded,
               title: 'Minta dijemput',
               description: 'Petugas menjemput barang dari rumah.',
-              onTap: () => context.go(AppRoutes.pickupNew),
+              onTap: () => context.push(AppRoutes.pickupNew),
             ),
             _QuickActionCard(
               icon: Icons.location_on_rounded,
               title: 'Cari titik',
               description: 'Temukan titik pengumpulan terdekat.',
-              onTap: () => context.go(AppRoutes.location),
+              onTap: () => context.push(AppRoutes.location),
             ),
             _QuickActionCard(
               icon: Icons.volunteer_activism_rounded,
               title: 'Donasikan',
               description: 'Salurkan saldo insentifmu.',
-              onTap: () => context.go(AppRoutes.walletDonate),
+              onTap: () => context.push(AppRoutes.walletDonate),
             ),
           ],
         ),
@@ -86,7 +86,7 @@ class DashboardPage extends StatelessWidget {
             message:
                 'Buat permintaan pickup dan pantau statusnya dari halaman ini.',
             action: FilledButton(
-              onPressed: () => context.go(AppRoutes.pickupNew),
+              onPressed: () => context.push(AppRoutes.pickupNew),
               child: const Text('Minta dijemput'),
             ),
           ),
@@ -101,7 +101,7 @@ class DashboardPage extends StatelessWidget {
                 message:
                     'Setoran dan pickup yang kamu buat akan muncul di sini.',
                 action: TextButton(
-                  onPressed: () => context.go(AppRoutes.history),
+                  onPressed: () => context.push(AppRoutes.history),
                   child: const Text('Lihat riwayat'),
                 ),
               ),

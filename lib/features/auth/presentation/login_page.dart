@@ -120,11 +120,11 @@ class LoginPage extends StatelessWidget {
                     alignment: WrapAlignment.center,
                     children: [
                       TextButton(
-                        onPressed: () => context.go(AppRoutes.terms),
+                        onPressed: () => context.push(AppRoutes.terms),
                         child: const Text('Syarat & Ketentuan'),
                       ),
                       TextButton(
-                        onPressed: () => context.go(AppRoutes.privacy),
+                        onPressed: () => context.push(AppRoutes.privacy),
                         child: const Text('Kebijakan Privasi'),
                       ),
                     ],

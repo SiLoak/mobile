@@ -43,7 +43,7 @@ class AppShell extends StatelessWidget {
         actions: [
           if (isGiver)
             IconButton(
-              onPressed: () => context.go(AppRoutes.location),
+              onPressed: () => context.push(AppRoutes.location),
               tooltip: 'Titik pengumpulan',
               icon: const Icon(Icons.location_on_outlined),
             ),

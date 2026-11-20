@@ -55,7 +55,7 @@ class WastePage extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               FilledButton(
-                onPressed: () => context.go(AppRoutes.wasteNew),
+                onPressed: () => context.push(AppRoutes.wasteNew),
                 child: const Text('Buat pengajuan setoran'),
               ),
             ],
@@ -95,7 +95,7 @@ class WastePage extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               OutlinedButton(
-                onPressed: () => context.go(AppRoutes.pickupNew),
+                onPressed: () => context.push(AppRoutes.pickupNew),
                 child: const Text('Minta penjemputan'),
               ),
             ],
@@ -108,7 +108,7 @@ class WastePage extends StatelessWidget {
             title: 'Belum ada setoran',
             message: 'Pengajuan setoran dan hasil penimbangannya akan muncul di sini.',
             action: TextButton(
-              onPressed: () => context.go(AppRoutes.history),
+              onPressed: () => context.push(AppRoutes.history),
               child: const Text('Lihat riwayat aktivitas'),
             ),
           ),

@@ -17,27 +17,21 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final borderRadius = BorderRadius.circular(AppSpacing.radius);
-    final decoration = BoxDecoration(
-      color: AppColors.surface,
+    final shape = RoundedRectangleBorder(
       borderRadius: borderRadius,
-      border: Border.all(color: AppColors.border),
+      side: const BorderSide(color: AppColors.border),
     );
-
-    if (onTap == null) {
-      return Container(decoration: decoration, padding: padding, child: child);
-    }
 
     return Material(
       color: AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: borderRadius,
-        side: const BorderSide(color: AppColors.border),
-      ),
+      shape: shape,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(padding: padding, child: child),
-      ),
+      child: onTap == null
+          ? Padding(padding: padding, child: child)
+          : InkWell(
+              onTap: onTap,
+              child: Padding(padding: padding, child: child),
+            ),
     );
   }
 }

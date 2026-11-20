@@ -27,7 +27,7 @@ class PickupPage extends StatelessWidget {
             message:
                 'Permintaan pickup yang sedang berjalan akan tampil di sini.',
             action: FilledButton(
-              onPressed: () => context.go(AppRoutes.pickupNew),
+              onPressed: () => context.push(AppRoutes.pickupNew),
               child: const Text('Minta penjemputan'),
             ),
           ),
@@ -65,7 +65,7 @@ class PickupPage extends StatelessWidget {
             title: 'Belum ada riwayat pickup',
             message: 'Pickup yang selesai atau dibatalkan akan muncul di riwayat aktivitas.',
             action: TextButton(
-              onPressed: () => context.go(AppRoutes.history),
+              onPressed: () => context.push(AppRoutes.history),
               child: const Text('Lihat riwayat aktivitas'),
             ),
           ),

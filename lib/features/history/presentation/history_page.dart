@@ -46,7 +46,7 @@ class HistoryPage extends StatelessWidget {
             title: 'Belum ada aktivitas',
             message: 'Setoran dan permintaan pickup yang kamu buat akan muncul di sini.',
             action: FilledButton(
-              onPressed: () => context.go(AppRoutes.wasteNew),
+              onPressed: () => context.push(AppRoutes.wasteNew),
               child: const Text('Buat setoran pertama'),
             ),
           ),
