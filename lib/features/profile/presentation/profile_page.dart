@@ -1,0 +1,171 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:siloak_mobile/app/router/app_routes.dart';
+import 'package:siloak_mobile/app/theme/app_colors.dart';
+import 'package:siloak_mobile/app/theme/app_spacing.dart';
+import 'package:siloak_mobile/core/models/user_role.dart';
+import 'package:siloak_mobile/core/session/session_scope.dart';
+import 'package:siloak_mobile/core/widgets/app_card.dart';
+import 'package:siloak_mobile/core/widgets/feature_placeholder.dart';
+import 'package:siloak_mobile/core/widgets/page_body.dart';
+
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final session = SessionScope.of(context);
+    final isCollector = session.role == UserRole.collector;
+    final editPath = isCollector
+        ? AppRoutes.collectorProfileEdit
+        : AppRoutes.profileEdit;
+
+    return PageBody(
+      children: [
+        const PageHeader(
+          title: 'Profil',
+          description: 'Atur informasi akun dan kontakmu.',
+        ),
+        AppCard(
+          child: Column(
+            children: [
+              Container(
+                height: 72,
+                width: 72,
+                decoration: const BoxDecoration(
+                  color: AppColors.container,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.person_outline_rounded,
+                  color: AppColors.blue,
+                  size: 34,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Akun ${session.role?.label ?? ''}',
+                style: theme.textTheme.titleLarge,
+              ),
+              const SizedBox(height: 2),
+              Text('Email belum terhubung', style: theme.textTheme.bodySmall),
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.container,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'Mode kerangka',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppColors.navy,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SectionTitle(title: 'Menu akun'),
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppSpacing.radius),
+            child: Column(
+              children: [
+                _MenuTile(
+                  icon: Icons.manage_accounts_outlined,
+                  label: 'Ubah profil',
+                  onTap: () => context.go(editPath),
+                ),
+                const Divider(),
+                _MenuTile(
+                  icon: Icons.history_rounded,
+                  label: 'Riwayat aktivitas',
+                  onTap: () => context.go(
+                    isCollector
+                        ? AppRoutes.collectorHistory
+                        : AppRoutes.history,
+                  ),
+                ),
+                if (!isCollector) ...[
+                  const Divider(),
+                  _MenuTile(
+                    icon: Icons.location_on_outlined,
+                    label: 'Titik pengumpulan',
+                    onTap: () => context.go(AppRoutes.location),
+                  ),
+                ],
+                const Divider(),
+                _MenuTile(
+                  icon: Icons.description_outlined,
+                  label: 'Syarat & Ketentuan',
+                  onTap: () => context.go(AppRoutes.terms),
+                ),
+                const Divider(),
+                _MenuTile(
+                  icon: Icons.privacy_tip_outlined,
+                  label: 'Kebijakan Privasi',
+                  onTap: () => context.go(AppRoutes.privacy),
+                ),
+              ],
+            ),
+          ),
+        ),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Peran akun', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 2),
+              Text(
+                'Peran dipilih saat masuk. Keluar untuk mengganti peran.',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton.icon(
+                onPressed: session.signOut,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.danger,
+                  side: const BorderSide(color: AppColors.border),
+                ),
+                icon: const Icon(Icons.logout_rounded, size: 20),
+                label: const Text('Keluar'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MenuTile extends StatelessWidget {
+  const _MenuTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: Icon(icon, color: AppColors.blue, size: 22),
+      title: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+      trailing: const Icon(
+        Icons.chevron_right_rounded,
+        color: AppColors.textMuted,
+      ),
+      onTap: onTap,
+    );
+  }
+}
