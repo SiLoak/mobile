@@ -16,10 +16,55 @@ class ProfilePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final session = SessionScope.of(context);
+    final user = session.user;
     final isCollector = session.role == UserRole.collector;
     final editPath = isCollector
         ? AppRoutes.collectorProfileEdit
         : AppRoutes.profileEdit;
+    final roleLabel = session.role?.label ?? 'Pengguna';
+    final fullName = user == null
+        ? ''
+        : '${user.firstName} ${user.lastName}'.trim();
+    final displayName = fullName.isNotEmpty
+        ? fullName
+        : (user != null && user.email.isNotEmpty)
+        ? user.email
+        : 'Akun ${session.role?.label ?? ''}';
+    final emailText = user != null && user.email.isNotEmpty
+        ? user.email
+        : 'Email belum terhubung';
+    final initialSource = fullName.isNotEmpty
+        ? fullName
+        : (user?.email ?? '').trim();
+    final initial = initialSource.isNotEmpty
+        ? initialSource.substring(0, 1).toUpperCase()
+        : null;
+    final pictureUrl = user?.pictureUrl;
+
+    Widget buildFallbackAvatar() {
+      return Container(
+        height: 72,
+        width: 72,
+        decoration: const BoxDecoration(
+          color: AppColors.container,
+          shape: BoxShape.circle,
+        ),
+        alignment: Alignment.center,
+        child: initial != null
+            ? Text(
+                initial,
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  color: AppColors.blue,
+                  fontWeight: FontWeight.w700,
+                ),
+              )
+            : const Icon(
+                Icons.person_outline_rounded,
+                color: AppColors.blue,
+                size: 34,
+              ),
+      );
+    }
 
     return PageBody(
       children: [
@@ -30,26 +75,31 @@ class ProfilePage extends StatelessWidget {
         AppCard(
           child: Column(
             children: [
-              Container(
-                height: 72,
-                width: 72,
-                decoration: const BoxDecoration(
-                  color: AppColors.container,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.person_outline_rounded,
-                  color: AppColors.blue,
-                  size: 34,
-                ),
-              ),
+              if (pictureUrl != null && pictureUrl.isNotEmpty)
+                ClipOval(
+                  child: Image.network(
+                    pictureUrl,
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => buildFallbackAvatar(),
+                  ),
+                )
+              else
+                buildFallbackAvatar(),
               const SizedBox(height: AppSpacing.md),
-              Text(
-                'Akun ${session.role?.label ?? ''}',
-                style: theme.textTheme.titleLarge,
-              ),
+              Text(displayName, style: theme.textTheme.titleLarge),
               const SizedBox(height: 2),
-              Text('Email belum terhubung', style: theme.textTheme.bodySmall),
+              Text(emailText, style: theme.textTheme.bodySmall),
+              if (user != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  user.phoneNumber.isNotEmpty
+                      ? user.phoneNumber
+                      : 'Nomor HP belum diisi',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
               const SizedBox(height: AppSpacing.sm),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -61,7 +111,7 @@ class ProfilePage extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  'Mode kerangka',
+                  '$roleLabel · Terhubung dengan Google',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: AppColors.navy,
                     fontWeight: FontWeight.w600,
@@ -123,15 +173,19 @@ class ProfilePage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Peran akun', style: theme.textTheme.titleMedium),
+              Text('Sesi akun', style: theme.textTheme.titleMedium),
               const SizedBox(height: 2),
               Text(
-                'Peran dipilih saat masuk. Keluar untuk mengganti peran.',
+                'Masuk dengan Google sebagai $roleLabel.',
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: AppSpacing.md),
               OutlinedButton.icon(
-                onPressed: session.signOut,
+                onPressed: () async {
+                  final authClient = SessionScope.authOf(context);
+                  await authClient.logout();
+                  session.signOut();
+                },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.danger,
                   side: const BorderSide(color: AppColors.border),

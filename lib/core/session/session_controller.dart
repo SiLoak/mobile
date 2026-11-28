@@ -1,20 +1,23 @@
 import 'package:flutter/foundation.dart';
 import 'package:siloak_mobile/core/models/user_role.dart';
+import 'package:siloak_mobile/features/auth/domain/session_user.dart';
 
 class SessionController extends ChangeNotifier {
-  UserRole? _role;
+  SessionUser? _user;
 
-  UserRole? get role => _role;
+  SessionUser? get user => _user;
 
-  bool get isSignedIn => _role != null;
+  UserRole? get role => _user?.role;
 
-  void signIn(UserRole role) {
-    _role = role;
+  bool get isSignedIn => _user != null;
+
+  void signIn(SessionUser user) {
+    _user = user;
     notifyListeners();
   }
 
   void signOut() {
-    _role = null;
+    _user = null;
     notifyListeners();
   }
 }

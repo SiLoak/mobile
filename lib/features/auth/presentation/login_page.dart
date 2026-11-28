@@ -1,19 +1,115 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:siloak_mobile/app/router/app_routes.dart';
 import 'package:siloak_mobile/app/theme/app_colors.dart';
 import 'package:siloak_mobile/app/theme/app_spacing.dart';
-import 'package:siloak_mobile/core/models/user_role.dart';
+import 'package:siloak_mobile/core/config.dart';
 import 'package:siloak_mobile/core/session/session_scope.dart';
-import 'package:siloak_mobile/core/widgets/app_card.dart';
+import 'package:siloak_mobile/features/auth/data/auth_api_client.dart';
+import 'package:siloak_mobile/features/auth/domain/session_user.dart';
+import 'package:siloak_mobile/features/auth/presentation/complete_profile_page.dart';
 
-class LoginPage extends StatelessWidget {
-  const LoginPage({super.key});
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key, this.onLoginOverride});
+
+  final Future<bool> Function()? onLoginOverride;
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  static Future<void>? _googleInit;
+  bool _loading = false;
+
+  Future<void> _ensureGoogleInitialized() {
+    final existing = _googleInit;
+    if (existing != null) {
+      return existing;
+    }
+    final future = GoogleSignIn.instance.initialize(
+      serverClientId: kGoogleServerClientId,
+    );
+    _googleInit = future.catchError((Object error, StackTrace stackTrace) {
+      _googleInit = null;
+      Error.throwWithStackTrace(error, stackTrace);
+    });
+    return _googleInit!;
+  }
+
+  Future<void> _handleLogin() async {
+    if (_loading) {
+      return;
+    }
+
+    final session = SessionScope.of(context);
+    final authClient = SessionScope.authOf(context);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    setState(() {
+      _loading = true;
+    });
+
+    try {
+      final override = widget.onLoginOverride;
+      if (override != null) {
+        await override();
+        return;
+      }
+
+      await _ensureGoogleInitialized();
+      final account = await GoogleSignIn.instance.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw const AuthApiException('Token Google tidak tersedia.');
+      }
+
+      var user = await authClient.loginWithIdToken(idToken);
+      if (user.needsPhone) {
+        if (!mounted) {
+          return;
+        }
+        final completedUser = await navigator.push<SessionUser>(
+          MaterialPageRoute<SessionUser>(
+            builder: (_) => const CompleteProfilePage(),
+          ),
+        );
+        if (completedUser == null) {
+          return;
+        }
+        user = completedUser;
+      }
+
+      session.signIn(user);
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        return;
+      }
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Gagal masuk, coba lagi.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Gagal masuk, coba lagi.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final session = SessionScope.of(context);
 
     return Scaffold(
       body: SafeArea(
@@ -78,42 +174,20 @@ class LoginPage extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
-                    'Pilih peran untuk membuka kerangka navigasi aplikasi.',
+                    'Masuk dengan akun Google untuk mulai menggunakan SiLoak.',
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  _RoleCard(
-                    icon: Icons.recycling_rounded,
-                    title: 'Masuk sebagai Penyetor',
-                    description: 'Setor Loak, minta penjemputan, cari titik pengumpulan, dan lihat dompet.',
-                    onTap: () => session.signIn(UserRole.giver),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  _RoleCard(
-                    icon: Icons.local_shipping_rounded,
-                    title: 'Masuk sebagai Petugas',
-                    description: 'Lihat permintaan pickup, kelola tugas, dan perbarui status penjemputan.',
-                    onTap: () => session.signIn(UserRole.collector),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  AppCard(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.construction_outlined,
-                          color: AppColors.warning,
-                          size: 20,
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            'Mode kerangka. Autentikasi Google, sesi pengguna, dan data aplikasi belum diimplementasikan.',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ),
-                      ],
-                    ),
+                  FilledButton.icon(
+                    onPressed: _loading ? null : _handleLogin,
+                    icon: _loading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.login_rounded),
+                    label: const Text('Masuk dengan Google'),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Wrap(
@@ -134,58 +208,6 @@ class LoginPage extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _RoleCard extends StatelessWidget {
-  const _RoleCard({
-    required this.icon,
-    required this.title,
-    required this.description,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String description;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return AppCard(
-      onTap: onTap,
-      child: Row(
-        children: [
-          Container(
-            height: 44,
-            width: 44,
-            decoration: const BoxDecoration(
-              color: AppColors.container,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: AppColors.blue, size: 22),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: theme.textTheme.titleMedium),
-                const SizedBox(height: 2),
-                Text(description, style: theme.textTheme.bodySmall),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          const Icon(
-            Icons.arrow_forward_rounded,
-            color: AppColors.textMuted,
-            size: 20,
-          ),
-        ],
       ),
     );
   }
