@@ -144,8 +144,10 @@ class AppDrawer extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(AppSpacing.page),
               child: OutlinedButton.icon(
-                onPressed: () {
+                onPressed: () async {
+                  final authClient = SessionScope.authOf(context);
                   Navigator.pop(context);
+                  await authClient.logout();
                   session.signOut();
                 },
                 style: OutlinedButton.styleFrom(

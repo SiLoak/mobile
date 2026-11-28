@@ -131,7 +131,11 @@ class ProfilePage extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               OutlinedButton.icon(
-                onPressed: session.signOut,
+                onPressed: () async {
+                  final authClient = SessionScope.authOf(context);
+                  await authClient.logout();
+                  session.signOut();
+                },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.danger,
                   side: const BorderSide(color: AppColors.border),
