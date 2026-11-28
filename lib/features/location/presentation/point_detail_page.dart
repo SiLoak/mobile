@@ -1,23 +1,224 @@
 import 'package:flutter/material.dart';
-import 'package:siloak_mobile/core/widgets/feature_placeholder.dart';
+import 'package:siloak_mobile/app/theme/app_colors.dart';
+import 'package:siloak_mobile/app/theme/app_spacing.dart';
+import 'package:siloak_mobile/core/widgets/app_card.dart';
+import 'package:siloak_mobile/core/widgets/empty_state.dart';
+import 'package:siloak_mobile/core/widgets/page_body.dart';
+import 'package:siloak_mobile/features/location/data/location_api_client.dart';
+import 'package:siloak_mobile/features/location/domain/collection_point.dart';
 
-class PointDetailPage extends StatelessWidget {
-  const PointDetailPage({super.key, required this.pointId});
+/// Shows one collection point and its address (fitur 3). When the server has
+/// no address stored, it is looked up on OpenStreetMap through
+/// `/location/api/points/:id/address/`.
+class PointDetailPage extends StatefulWidget {
+  const PointDetailPage({super.key, required this.pointId, this.client});
 
   final String pointId;
 
+  /// Injected in tests. When null the page creates and owns its own client.
+  final LocationApiClient? client;
+
+  @override
+  State<PointDetailPage> createState() => _PointDetailPageState();
+}
+
+class _PointDetailPageState extends State<PointDetailPage> {
+  late final LocationApiClient _client = widget.client ?? LocationApiClient();
+
+  CollectionPoint? _point;
+  bool _loading = true;
+  String? _error;
+
+  PointAddress? _address;
+  bool _loadingAddress = false;
+  String? _addressError;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    if (widget.client == null) {
+      _client.close();
+    }
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final id = int.tryParse(widget.pointId);
+    if (id == null) {
+      setState(() {
+        _loading = false;
+        _error = 'Titik pengumpulan tidak ditemukan.';
+      });
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final point = await _client.fetchPoint(id);
+      if (!mounted) return;
+      setState(() {
+        _point = point;
+        _loading = false;
+        _loadingAddress = !point.hasAddress;
+        _address = point.hasAddress
+            ? PointAddress(address: point.address, source: 'database')
+            : null;
+      });
+      if (!point.hasAddress) {
+        await _loadAddress();
+      }
+    } on LocationApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.message;
+      });
+    }
+  }
+
+  Future<void> _loadAddress() async {
+    final point = _point;
+    if (point == null) return;
+    setState(() {
+      _loadingAddress = true;
+      _addressError = null;
+    });
+    try {
+      final address = await _client.fetchPointAddress(point.id);
+      if (!mounted) return;
+      setState(() {
+        _address = address.address.trim().isEmpty ? null : address;
+        _addressError = address.address.trim().isEmpty
+            ? 'Alamat belum tersedia.'
+            : null;
+        _loadingAddress = false;
+      });
+    } on LocationApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _addressError = error.message;
+        _loadingAddress = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return FeaturePlaceholder(
-      title: 'Titik #$pointId',
-      description: 'Detail alamat, jam operasional, layanan, dan aksi menuju titik pengumpulan.',
-      icon: Icons.location_on_outlined,
-      sections: const [
-        'Nama dan alamat lengkap titik',
-        'Jam operasional dan status buka',
-        'Jenis layanan yang tersedia',
-        'Aksi pilih titik atau lihat rute',
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final point = _point;
+    if (point == null) {
+      return PageBody(
+        children: [
+          AppCard(
+            child: EmptyState(
+              icon: Icons.location_off_outlined,
+              title: 'Gagal memuat titik',
+              message: _error ?? 'Titik pengumpulan tidak ditemukan.',
+              action: int.tryParse(widget.pointId) == null
+                  ? null
+                  : OutlinedButton(
+                      onPressed: _load,
+                      child: const Text('Coba lagi'),
+                    ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final theme = Theme.of(context);
+    return PageBody(
+      children: [
+        PageHeader(
+          eyebrow: point.categoryLabel,
+          title: point.name,
+          description: 'Titik pengumpulan barang bekas SiLoak.',
+        ),
+        AppCard(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                height: 40,
+                width: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.container,
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+                ),
+                child: const Icon(Icons.home_work_outlined, color: AppColors.blue),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Alamat', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: AppSpacing.xs),
+                    ..._buildAddress(theme),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
+  }
+
+  List<Widget> _buildAddress(ThemeData theme) {
+    if (_loadingAddress) {
+      return [
+        Row(
+          children: [
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Text(
+              'Mencari alamat di OpenStreetMap...',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ];
+    }
+    final address = _address;
+    if (address != null) {
+      return [
+        SelectableText(address.address, style: theme.textTheme.bodyMedium),
+        if (address.fromOpenStreetMap) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Sumber: OpenStreetMap',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: AppColors.textMuted,
+            ),
+          ),
+        ],
+      ];
+    }
+    return [
+      Text(
+        _addressError ?? 'Alamat belum tersedia.',
+        style: theme.textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      TextButton(
+        style: TextButton.styleFrom(padding: EdgeInsets.zero),
+        onPressed: _loadAddress,
+        child: const Text('Muat ulang alamat'),
+      ),
+    ];
   }
 }
