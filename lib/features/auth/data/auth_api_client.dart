@@ -114,6 +114,37 @@ class AuthApiClient {
     );
   }
 
+  Future<SessionUser> updateProfile({
+    required String firstName,
+    required String lastName,
+    required String phoneNumber,
+  }) async {
+    final token = await _store.getToken();
+    final response = await _client.post(
+      _uri('/auth/api/profile/'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'first_name': firstName,
+        'last_name': lastName,
+        'phone_number': phoneNumber,
+      }),
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return SessionUser.fromJson(data);
+    }
+
+    throw AuthApiException(
+      _extractErrorMessage(response.body, 'Gagal memperbarui profil.'),
+      statusCode: response.statusCode,
+    );
+  }
+
   Future<void> logout() async {
     try {
       final token = await _store.getToken();

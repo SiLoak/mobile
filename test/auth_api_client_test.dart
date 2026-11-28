@@ -261,6 +261,89 @@ void main() {
     });
   });
 
+  group('AuthApiClient.updateProfile', () {
+    test(
+      'posts profile fields with Bearer token and returns updated user',
+      () async {
+        await store.setToken('profile-token');
+        http.Request? captured;
+        final mockClient = MockClient((request) async {
+          captured = request;
+          return http.Response(
+            jsonEncode(
+              _userPayload(
+                firstName: 'Siti',
+                lastName: 'Rahma',
+                phoneNumber: '+6281999888777',
+              ),
+            ),
+            200,
+          );
+        });
+
+        final client = AuthApiClient(
+          client: mockClient,
+          baseUri: baseUri,
+          store: store,
+        );
+
+        final user = await client.updateProfile(
+          firstName: 'Siti',
+          lastName: 'Rahma',
+          phoneNumber: '+6281999888777',
+        );
+
+        expect(captured?.method, 'POST');
+        expect(
+          captured?.url.toString(),
+          'http://10.0.2.2:8000/auth/api/profile/',
+        );
+        expect(captured?.headers['Authorization'], 'Bearer profile-token');
+        expect(jsonDecode(captured!.body), {
+          'first_name': 'Siti',
+          'last_name': 'Rahma',
+          'phone_number': '+6281999888777',
+        });
+        expect(user.firstName, 'Siti');
+        expect(user.lastName, 'Rahma');
+        expect(user.phoneNumber, '+6281999888777');
+      },
+    );
+
+    test('extracts errors map message on 400', () async {
+      await store.setToken('profile-token');
+      final mockClient = MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'errors': {
+              'phone_number': ['Nomor HP tidak valid.'],
+            },
+          }),
+          400,
+        );
+      });
+
+      final client = AuthApiClient(
+        client: mockClient,
+        baseUri: baseUri,
+        store: store,
+      );
+
+      await expectLater(
+        () => client.updateProfile(
+          firstName: 'Siti',
+          lastName: 'Rahma',
+          phoneNumber: '123',
+        ),
+        throwsA(
+          isA<AuthApiException>()
+              .having((e) => e.message, 'message', 'Nomor HP tidak valid.')
+              .having((e) => e.statusCode, 'statusCode', 400),
+        ),
+      );
+    });
+  });
+
   group('AuthApiClient.logout', () {
     test('sends Bearer header and clears store', () async {
       await store.setToken('logout-token');
