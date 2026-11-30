@@ -16,27 +16,42 @@ class PickupRequest {
     required this.status,
     required this.scheduledDate,
     required this.timeSlot,
+    this.statusDisplay = '',
+    this.timeSlotDisplay = '',
     this.pickupAddress = '',
     this.addressDetail = '',
+    this.giverName,
     this.itemNames = const [],
     this.estimatedWeight,
     this.actualWeight,
     this.completedAt,
+    this.verifiedAt,
   });
 
   factory PickupRequest.fromJson(Map<String, dynamic> json) =>
     _$PickupRequestFromJson(json);
 
   final String id;
+
   final String status;
+  
   final DateTime scheduledDate;
+  
   final String timeSlot;
+
+  @JsonKey(defaultValue: '')
+  final String statusDisplay;
+
+  @JsonKey(defaultValue: '')
+  final String timeSlotDisplay;
 
   @JsonKey(defaultValue: '')
   final String pickupAddress;
 
   @JsonKey(defaultValue: '')
   final String addressDetail;
+
+  final String? giverName;
 
   @JsonKey(defaultValue: <String>[])
   final List<String> itemNames;
@@ -48,6 +63,8 @@ class PickupRequest {
   final double? actualWeight;
 
   final DateTime? completedAt;
+
+  final DateTime? verifiedAt;
 
   Map<String, dynamic> toJson() => _$PickupRequestToJson(this);
 }

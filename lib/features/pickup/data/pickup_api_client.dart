@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:siloak_mobile/core/config.dart';
 import 'package:siloak_mobile/features/auth/data/auth_session_store.dart';
 import 'package:siloak_mobile/features/pickup/domain/pickup_request.dart';
+import 'package:siloak_mobile/features/pickup/domain/pickup_detail.dart';
 
 class PickupApiException implements Exception {
   const PickupApiException(this.message, {this.statusCode});
@@ -75,6 +76,67 @@ class PickupApiClient {
     ).timeout(_timeout);
 
     await _ensureSuccess(response, 'Gagal menerima pickup.');
+  }
+
+  Future<PickupDetail> getPickupDetail(String pickupId) async {
+    final token = await _requireToken();
+    final response = await _client.get(
+      _uri('/$pickupId/'),
+      headers: _headers(token)
+    ).timeout(_timeout);
+
+    await _ensureSuccess(response, 'Gagal memuat detail pickup.');
+
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return PickupDetail.fromJson(decoded);
+  }
+
+  Future<void> updatePickupStatus(
+    String pickupId, {
+    required String status,
+    String note = '',
+  }) async {
+    final token = await _requireToken();
+    final response = await _client.post(
+      _uri('/$pickupId/status/'),
+      headers: _headers(token, json: true),
+      body: jsonEncode(<String, dynamic>{'status': status, 'note': note}),
+    ).timeout(_timeout);
+
+    await _ensureSuccess(response, 'Gagal memperbarui status pickup.');
+  }
+
+  Future<void> submitWeighing(
+    String pickupId, {
+    required Map<int, double> weights,
+  }) async {
+    final token = await _requireToken();
+    final response = await _client.post(
+      _uri('/$pickupId/weighing/'),
+      headers: _headers(token, json: true),
+      body: jsonEncode(<String, dynamic>{
+        'items': [
+          for (final entry in weights.entries)
+            {
+              'id': entry.key,
+              'actual_weight': entry.value.toStringAsFixed(2),
+            },
+        ],
+      }),
+    ).timeout(_timeout);
+
+    await _ensureSuccess(response, 'Gagal menyimpan hasil timbang.');
+  }
+
+  Future<void> cancelPickup(String pickupId, {String reason = ''}) async {
+    final token = await _requireToken();
+    final response = await _client.post(
+      _uri('/$pickupId/cancel/'),
+      headers: _headers(token, json: true),
+      body: jsonEncode(<String, dynamic>{'reason': reason}),
+    ).timeout(_timeout);
+
+    await _ensureSuccess(response, 'Gagal membatalkan pickup.');
   }
 
   Future<String> _requireToken() async {
