@@ -1,7 +1,11 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:siloak_mobile/app/theme/app_spacing.dart';
+import 'package:siloak_mobile/core/session/session_scope.dart'; 
+import 'package:siloak_mobile/core/widgets/app_card.dart';
+import 'package:siloak_mobile/core/widgets/empty_state.dart';
 import 'package:siloak_mobile/features/pickup/data/pickup_api_client.dart';
+import 'package:siloak_mobile/features/pickup/domain/pickup_detail.dart';
 import 'package:siloak_mobile/features/pickup/domain/pickup_request.dart';
 
 // ========== STATUS RULES ==========
@@ -111,10 +115,10 @@ const List<String> _weekdays = [
 DateTime toWib(DateTime value) => value.toUtc().add(const Duration(hours: 7));
 
 String formatDateShort(DateTime d) =>
-    '${d.day} ${_monthsShort[d.month - 1]} ${d.year}';
+  '${d.day} ${_monthsShort[d.month - 1]} ${d.year}';
 
 String formatDateLong(DateTime d) =>
-    '${_weekdays[d.weekday - 1]}, ${d.day} ${_monthsLong[d.month - 1]} ${d.year}';
+  '${_weekdays[d.weekday - 1]}, ${d.day} ${_monthsLong[d.month - 1]} ${d.year}';
 
 String formatDateTime(DateTime value) {
   final d = toWib(value);
@@ -124,7 +128,7 @@ String formatDateTime(DateTime value) {
 }
 
 String formatKg(double? value) =>
-    value == null ? '–' : '${value.toStringAsFixed(2)} kg';
+  value == null ? '–' : '${value.toStringAsFixed(2)} kg';
 
 String formatRupiah(double value) {
   final digits = value.round().abs().toString();
@@ -135,6 +139,10 @@ String formatRupiah(double value) {
   }
   final sign = value.round() < 0 ? '-' : '';
   return 'Rp $sign$buffer';
+}
+
+void signOutAfterUnauthorized(BuildContext context) {
+  SessionScope.of(context).signOut();
 }
 
 String? describePickupError(Object e) {
@@ -249,4 +257,262 @@ Future<bool> confirmPickupAction(
     ),
   );
   return confirmed ?? false;
+}
+
+class PickupStatusPanel extends StatelessWidget {
+  const PickupStatusPanel({required this.detail});
+
+  final PickupDetail detail;
+
+  static IconData _icon(String status) {
+    switch (status) {
+      case PickupStatus.pending:
+        return Icons.hourglass_empty_rounded;
+      case PickupStatus.assigned:
+        return Icons.assignment_ind_outlined;
+      case PickupStatus.onTheWay:
+        return Icons.local_shipping_outlined;
+      case PickupStatus.arrived:
+        return Icons.place_outlined;
+      case PickupStatus.weighing:
+        return Icons.scale_outlined;
+      case PickupStatus.completed:
+        return Icons.check_circle_outline_rounded;
+      default:
+        return Icons.cancel_outlined;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = PickupTone.forStatus(detail.status);
+    final textTheme = Theme.of(context).textTheme;
+    final endDate = detail.status == PickupStatus.completed
+      ? detail.completedAt
+      : detail.status == PickupStatus.cancelled
+        ? detail.cancelledAt
+        : null;
+    final endLabel = detail.status == PickupStatus.completed ? 'Selesai pada' : 'Dibatalkan pada';
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tone.panelBg,
+        border: Border.all(color: tone.panelBorder),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(_icon(detail.status), color: tone.badgeFg, size: 32),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'STATUS PENJEMPUTAN',
+                  style: textTheme.labelSmall?.copyWith(color: tone.badgeFg),
+                ),
+                Text(
+                  detail.statusDisplay,
+                  style: textTheme.titleLarge?.copyWith(color: tone.badgeFg),
+                ),
+                if (detail.statusMessage.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(detail.statusMessage, style: textTheme.bodyMedium),
+                ],
+                if (endDate != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '$endLabel ${formatDateTime(endDate)}',
+                    style: textTheme.bodySmall,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PickupReasonCard extends StatelessWidget {
+  const PickupReasonCard({required this.reason});
+
+  final String reason;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: PickupTone.red.panelBg,
+        border: Border.all(color: PickupTone.red.panelBorder),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        reason,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: PickupTone.red.badgeFg,
+        ),
+      ),
+    );
+  }
+}
+
+class PickupErrorBanner extends StatelessWidget {
+  const PickupErrorBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: PickupTone.red.panelBg,
+        border: Border.all(color: PickupTone.red.panelBorder),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline, color: PickupTone.red.badgeFg, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: PickupTone.red.badgeFg,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PickupInfoRow extends StatelessWidget {
+  const PickupInfoRow({required this.label, required this.value, this.onTap});
+
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: textTheme.bodySmall),
+            Text(
+              value,
+              style: textTheme.bodyMedium?.copyWith(
+                decoration: onTap == null ? null : TextDecoration.underline,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class PickupRewardBlock extends StatelessWidget {
+  const PickupRewardBlock({super.key, required this.detail});
+
+  final PickupDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = detail;
+    final textTheme = Theme.of(context).textTheme;
+    final String title;
+    final String? amount;
+    final String note;
+
+    if (d.status == PickupStatus.completed) {
+      amount = d.actualReward == null ? null : formatRupiah(d.actualReward!);
+      if (d.payoutPending) {
+        title = 'Penimbangan selesai · menunggu verifikasi admin';
+        note = d.actualReward == null
+          ? 'Tarif belum tersedia untuk menghitung insentif.'
+          : 'Insentif akan diproses setelah diverifikasi.';
+      } else {
+        title = d.incentiveAllocation == 'wallet'
+          ? 'Insentif telah dikirim ke wallet'
+          : 'Insentif telah dicatat sebagai donasi';
+        note = d.actualReward == null
+          ? 'Pickup selesai diverifikasi, tetapi nilai insentif belum tersedia.'
+          : '';
+      }
+    } else {
+      title = 'Perkiraan insentif';
+      amount = d.estimatedReward == null ? null : formatRupiah(d.estimatedReward!);
+      note = 'Nilai akhir mengikuti hasil penimbangan.';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: textTheme.bodySmall),
+        if (amount != null) Text(amount, style: textTheme.titleLarge),
+        if (note.isNotEmpty) Text(note, style: textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+class PickupHistoryCard extends StatelessWidget {
+  const PickupHistoryCard({super.key, required this.detail});
+
+  final PickupDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    if (detail.statusHistory.isEmpty) {
+      return const AppCard(
+        child: EmptyState(
+          icon: Icons.history_rounded,
+          title: 'Belum ada riwayat',
+          message: 'Perubahan status akan tercatat di sini.',
+        ),
+      );
+    }
+    final textTheme = Theme.of(context).textTheme;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final e in detail.statusHistory)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(e.newStatusDisplay, style: textTheme.titleSmall),
+                  Text(
+                    [
+                      formatDateTime(e.createdAt),
+                      if (e.changedByName != null && e.changedByName!.isNotEmpty)
+                        e.changedByName!,
+                    ].join(' · '),
+                    style: textTheme.bodySmall,
+                  ),
+                  if (e.note.isNotEmpty) Text(e.note, style: textTheme.bodySmall),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

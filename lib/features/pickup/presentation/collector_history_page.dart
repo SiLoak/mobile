@@ -41,31 +41,44 @@ class _CollectorHistoryPageState extends State<CollectorHistoryPage> {
     _load();
   }
 
+  bool? _wasActive;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = TickerMode.of(context);
+    if (_wasActive == false && active) _load(showSpinner: false);
+    _wasActive = active;
+  }
+
   @override
   void dispose() {
     if (widget.api == null) _api.close();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = false;
-      _errorDetail = null;
-    });
+  Future<void> _load({bool showSpinner = true}) async {
+    if (showSpinner) {
+      setState(() {
+        _loading = true;
+        _error = false;
+        _errorDetail = null;
+      });
+    }
     try {
       final data = await _api.getMyPickups();
       if (!mounted) return;
       setState(() {
-        // Newest schedule first (history reads from the latest backwards).
         _pickups = [...data]..sort((a, b) => compareSchedule(b, a));
         _loading = false;
+        _error = false;
+        _errorDetail = null;
       });
     } catch (e, st) {
       debugPrint('CollectorHistory: gagal memuat riwayat: $e\n$st');
       if (!mounted) return;
       if (e is PickupApiException && e.isUnauthorized) {
-        widget.onUnauthorized?.call();
+        signOutAfterUnauthorized(context);
       }
       setState(() {
         _loading = false;
@@ -76,26 +89,14 @@ class _CollectorHistoryPageState extends State<CollectorHistoryPage> {
   }
 
   Future<void> _openDetail(String pickupId) async {
-    final callback = widget.onOpenDetail;
-    if (callback != null) {
-      callback(pickupId);
-      return;
-    }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => CollectorPickupDetailPage(
-          pickupId: pickupId,
-          onUnauthorized: widget.onUnauthorized,
-        ),
-      ),
-    );
-    if (mounted) _load();
+    await context.push<void>(AppRoutes.collectorPickupDetail(pickupId));
+    if (mounted) _load(showSpinner: false);
   }
 
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(showSpinner: false),
       child: PageBody(
         children: [
           const PageHeader(

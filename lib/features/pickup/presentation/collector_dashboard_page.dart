@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:siloak_mobile/app/router/app_routes.dart';
@@ -6,9 +7,12 @@ import 'package:siloak_mobile/app/theme/app_spacing.dart';
 import 'package:siloak_mobile/core/widgets/app_card.dart';
 import 'package:siloak_mobile/core/widgets/empty_state.dart';
 import 'package:siloak_mobile/core/widgets/feature_placeholder.dart';
+import 'package:siloak_mobile/core/session/session_scope.dart';
 import 'package:siloak_mobile/core/widgets/page_body.dart';
 import 'package:siloak_mobile/features/pickup/data/pickup_api_client.dart';
 import 'package:siloak_mobile/features/pickup/domain/pickup_request.dart';
+import 'package:siloak_mobile/features/pickup/presentation/pickup_ui.dart'
+  show signOutAfterUnauthorized;
 
 class _Status {
   _Status._();
@@ -173,6 +177,14 @@ _Badge _badgeFor(String status) {
   }
 }
 
+String? _describeError(Object e) {
+  if (e is PickupApiException) {
+    final code = e.statusCode;
+    return code == null ? e.message : '${e.message} (HTTP $code)';
+  }
+  return kDebugMode ? '${e.runtimeType}: $e' : null;
+}
+
 // ========== PAGE ==========
 
 class CollectorDashboardPage extends StatefulWidget {
@@ -202,6 +214,9 @@ class _CollectorDashboardPageState extends State<CollectorDashboardPage> {
   bool _loadingNew = true;
   bool _errorNew = false;
 
+  String? _mineErrorDetail;
+  String? _newErrorDetail;
+
   final Set<String> _acceptingIds = {};
 
   late final PickupApiClient _api = widget.api ?? PickupApiClient();
@@ -212,66 +227,98 @@ class _CollectorDashboardPageState extends State<CollectorDashboardPage> {
     _refresh();
   }
 
+  bool? _wasActive;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = TickerMode.of(context);
+    if (_wasActive == false && active) _refresh(showSpinner: false);
+    _wasActive = active;
+  }
+
   @override
   void dispose() {
     if (widget.api == null) _api.close();
     super.dispose();
   }
 
-  Future<void> _loadMine() async {
-    setState(() {
-      _loadingMine = true;
-      _errorMine = false;
-    });
+  Future<void> _loadMine({bool showSpinner = true}) async {
+    if (showSpinner) {
+      setState(() {
+        _loadingMine = true;
+        _errorMine = false;
+        _mineErrorDetail = null;
+      });
+    }
     try {
       final data = await _api.getMyPickups();
       if (!mounted) return;
       setState(() {
         _mine = data;
         _loadingMine = false;
+        _errorMine = false;
+        _mineErrorDetail = null;
       });
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('CollectorDashboard: gagal memuat pickup milikku: $e\n$st');
       if (!mounted) return;
       if (e is PickupApiException && e.isUnauthorized) {
-        widget.onUnauthorized?.call();
+        signOutAfterUnauthorized(context);
       }
       setState(() {
         _loadingMine = false;
         _errorMine = true;
+        _mineErrorDetail = _describeError(e);
       });
     }
   }
 
-  Future<void> _loadNew() async {
-    setState(() {
-      _loadingNew = true;
-      _errorNew = false;
-    });
+  Future<void> _loadNew({bool showSpinner = true}) async {
+    if (showSpinner) {
+      setState(() {
+        _loadingNew = true;
+        _errorNew = false;
+        _newErrorDetail = null;
+      });
+    }
     try {
       final data = await _api.getAvailablePickups();
       if (!mounted) return;
       setState(() {
         _available = data;
         _loadingNew = false;
+        _errorNew = false;
+        _newErrorDetail = null;
       });
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('CollectorDashboard: gagal memuat permintaan baru: $e\n$st');
       if (!mounted) return;
       if (e is PickupApiException && e.isUnauthorized) {
-        widget.onUnauthorized?.call();
+        signOutAfterUnauthorized(context);
       }
       setState(() {
         _loadingNew = false;
         _errorNew = true;
+        _newErrorDetail = _describeError(e);
       });
     }
   }
 
-  Future<void> _refresh() => Future.wait([_loadMine(), _loadNew()]);
+  Future<void> _refresh({bool showSpinner = true}) => Future.wait([
+      _loadMine(showSpinner: showSpinner),
+      _loadNew(showSpinner: showSpinner),
+    ]);
 
   void _showSnack(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openDetail(String pickupId) async {
+    await context.push<void>(AppRoutes.collectorPickupDetail(pickupId));
+    if (mounted) _refresh(showSpinner: false);
   }
 
   Future<void> _accept(PickupRequest pickup) async {
@@ -294,11 +341,11 @@ class _CollectorDashboardPageState extends State<CollectorDashboardPage> {
     setState(() => _acceptingIds.remove(pickup.id));
     _showSnack(message);
     if (unauthorized) {
-      widget.onUnauthorized?.call();
+      signOutAfterUnauthorized(context);
       return;
     }
 
-    await _refresh();
+    await _refresh(showSpinner: false);
   }
 
   @override
@@ -315,7 +362,7 @@ class _CollectorDashboardPageState extends State<CollectorDashboardPage> {
       ..sort(_compareSchedule);
 
     final mineReady = !_loadingMine && !_errorMine;
-    final rawName = (widget.collectorName ?? '').trim();
+    final rawName = (widget.collectorName ?? SessionScope.of(context).user?.firstName ?? '').trim();
     final name = rawName.isEmpty ? 'Petugas' : rawName;
 
     String metric(String loaded) => mineReady ? loaded : '-';
@@ -326,7 +373,7 @@ class _CollectorDashboardPageState extends State<CollectorDashboardPage> {
     }
 
     return RefreshIndicator(
-      onRefresh: _refresh,
+      onRefresh: () => _refresh(showSpinner: false),
       child: PageBody(
         children: [
           PageHeader(
@@ -714,7 +761,9 @@ class _PickupTile extends StatelessWidget {
     final itemSummary = p.itemNames.isEmpty ? 'Barang belum dicatat' : p.itemNames.join(', ');
     final addressLine = p.addressDetail.isNotEmpty ? p.addressDetail : p.pickupAddress;
 
-    return Padding(
+    return InkWell(
+      onTap: onDetail,
+      child: Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -746,7 +795,8 @@ class _PickupTile extends StatelessWidget {
                       p.id,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                      style: theme.textTheme.bodyMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     Text(
                       addressLine,
@@ -763,7 +813,7 @@ class _PickupTile extends StatelessWidget {
                     ),
                   ],
                 ),
-              )
+              ),
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -775,7 +825,8 @@ class _PickupTile extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: badge.bg,
                     borderRadius: BorderRadius.circular(999),
@@ -795,17 +846,18 @@ class _PickupTile extends StatelessWidget {
                     onPressed: accepting ? null : onAccept,
                     icon: accepting
                       ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
                       : const Icon(Icons.check, size: 18),
                     label: const Text('Terima'),
                   ),
               ],
             ),
-          )
+          ),
         ],
+      ),
       ),
     );
   }

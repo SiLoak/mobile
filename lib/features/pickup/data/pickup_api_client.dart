@@ -50,6 +50,69 @@ class PickupApiClient {
     'Authorization': 'Bearer $token',
   };
 
+  Future<List<PickupRequest>> getGiverPickups() async {
+    final token = await _requireToken();
+    final response = await _client
+      .get(_uri('/'), headers: _headers(token))
+      .timeout(_timeout);
+
+    await _ensureSuccess(response, 'Gagal memuat data pickup.');
+
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
+    return decoded.map((item) => PickupRequest.fromJson(item as Map<String, dynamic>)).toList();
+  }
+
+  Future<PickupOptions> getPickupOptions() async {
+    final token = await _requireToken();
+    final response = await _client
+      .get(_uri('/options/'), headers: _headers(token))
+      .timeout(_timeout);
+
+    await _ensureSuccess(response, 'Gagal memuat pilihan pickup.');
+
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return PickupOptions.fromJson(decoded);
+  }
+
+  Future<PickupDetail> createPickup({
+    required String pickupAddress,
+    String addressDetail = '',
+    String contactPhone = '',
+    required DateTime scheduledDate,
+    required String timeSlot,
+    required String incentiveAllocation,
+    required Map<int, double> items,
+  }) async {
+    final token = await _requireToken();
+    final date = '${scheduledDate.year.toString().padLeft(4, '0')}-'
+      '${scheduledDate.month.toString().padLeft(2, '0')}-'
+      '${scheduledDate.day.toString().padLeft(2, '0')}';
+    final response = await _client.post(
+        _uri('/'),
+        headers: _headers(token, json: true),
+        body: jsonEncode(<String, dynamic>{
+          'pickup_address': pickupAddress,
+          'address_detail': addressDetail,
+          'contact_phone': contactPhone,
+          'scheduled_date': date,
+          'time_slot': timeSlot,
+          'incentive_allocation': incentiveAllocation,
+          'items': [
+            for (final entry in items.entries)
+              {
+                'waste_type': entry.key,
+                'estimated_weight': entry.value.toStringAsFixed(2),
+              },
+          ],
+        }),
+      ).timeout(_timeout);
+
+    await _ensureSuccess(response, 'Gagal membuat permintaan pickup.');
+
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return PickupDetail.fromJson(decoded);
+  }
+
   Future<List<PickupRequest>> getMyPickups() => _getCollectorPickups('mine');
 
   Future<List<PickupRequest>> getAvailablePickups() => _getCollectorPickups('available');

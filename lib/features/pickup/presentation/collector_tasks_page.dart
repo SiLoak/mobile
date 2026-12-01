@@ -41,7 +41,6 @@ class _CollectorTasksPageState extends State<CollectorTasksPage> {
   bool _error = false;
   String? _errorDetail;
 
-  /// null = "Semua".
   String? _filter;
 
   late final PickupApiClient _api = widget.api ?? PickupApiClient();
@@ -52,18 +51,30 @@ class _CollectorTasksPageState extends State<CollectorTasksPage> {
     _load();
   }
 
+  bool? _wasActive;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = TickerMode.of(context);
+    if (_wasActive == false && active) _load(showSpinner: false);
+    _wasActive = active;
+  }
+
   @override
   void dispose() {
     if (widget.api == null) _api.close();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = false;
-      _errorDetail = null;
-    });
+  Future<void> _load({bool showSpinner = true}) async {
+    if (showSpinner) {
+      setState(() {
+        _loading = true;
+        _error = false;
+        _errorDetail = null;
+      });
+    }
     try {
       final data = await _api.getMyPickups();
       if (!mounted) return;
@@ -71,12 +82,14 @@ class _CollectorTasksPageState extends State<CollectorTasksPage> {
         _tasks = data.where((p) => !kFinalStatuses.contains(p.status)).toList()
           ..sort(compareSchedule);
         _loading = false;
+        _error = false;
+        _errorDetail = null;
       });
     } catch (e, st) {
       debugPrint('CollectorTasks: gagal memuat tugas: $e\n$st');
       if (!mounted) return;
       if (e is PickupApiException && e.isUnauthorized) {
-        widget.onUnauthorized?.call();
+        signOutAfterUnauthorized(context); // >>> UBAH
       }
       setState(() {
         _loading = false;
@@ -87,20 +100,8 @@ class _CollectorTasksPageState extends State<CollectorTasksPage> {
   }
 
   Future<void> _openDetail(String pickupId) async {
-    final callback = widget.onOpenDetail;
-    if (callback != null) {
-      callback(pickupId);
-      return;
-    }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => CollectorPickupDetailPage(
-          pickupId: pickupId,
-          onUnauthorized: widget.onUnauthorized,
-        ),
-      ),
-    );
-    if (mounted) _load();
+    await context.push<void>(AppRoutes.collectorPickupDetail(pickupId));
+    if (mounted) _load(showSpinner: false);
   }
 
   int _countFor(String? status) => status == null
@@ -115,7 +116,7 @@ class _CollectorTasksPageState extends State<CollectorTasksPage> {
         : _tasks.where((p) => p.status == _filter).toList();
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(showSpinner: false),
       child: PageBody(
         children: [
           const PageHeader(

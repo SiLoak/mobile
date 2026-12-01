@@ -25,8 +25,7 @@ class CollectorPickupDetailPage extends StatefulWidget {
   final VoidCallback? onUnauthorized;
 
   @override
-  State<CollectorPickupDetailPage> createState() =>
-      _CollectorPickupDetailPageState();
+  State<CollectorPickupDetailPage> createState() => _CollectorPickupDetailPageState();
 }
 
 class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
@@ -35,13 +34,10 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
   bool _error = false;
   String? _errorDetail;
 
-  /// An action (accept/status/weighing/cancel) is in flight.
   bool _busy = false;
 
-  /// Error of the last action, shown inside the page (like the web banner).
   String? _actionError;
 
-  /// Error of the weighing form, shown inside its card.
   String? _weighingError;
 
   final _noteController = TextEditingController();
@@ -94,7 +90,7 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
       debugPrint('CollectorPickupDetail: gagal memuat detail: $e\n$st');
       if (!mounted) return;
       if (e is PickupApiException && e.isUnauthorized) {
-        widget.onUnauthorized?.call();
+        signOutAfterUnauthorized(context); 
       }
       setState(() {
         _loading = false;
@@ -104,7 +100,6 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
     }
   }
 
-  /// Runs one server action, then reloads the detail. Returns true on success.
   Future<bool> _runAction(
     Future<void> Function() action, {
     required String successMessage,
@@ -128,7 +123,7 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
       debugPrint('CollectorPickupDetail: aksi gagal: $e\n$st');
       if (!mounted) return false;
       if (e is PickupApiException && e.isUnauthorized) {
-        widget.onUnauthorized?.call();
+        signOutAfterUnauthorized(context);
       }
       final message = describePickupError(e) ?? 'Terjadi kesalahan. Coba lagi.';
       setState(() {
@@ -206,15 +201,22 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
     );
   }
 
-  Future<void> _cancel() async {
+  Future<void> _cancel(PickupDetail detail) async {
+    final reason = _noteController.text.trim();
+    if (detail.isAssigned && reason.isEmpty) {
+      setState(() => _actionError = 'Alasan pembatalan wajib diisi.');
+      return;
+    }
     final ok = await confirmPickupAction(
       context,
-      message: 'Batalkan pickup setoran ini?',
+      message: detail.isAssigned
+          ? 'Batalkan tugas pickup ini?'
+          : 'Batalkan pickup setoran ini?',
       confirmLabel: 'Batalkan pickup',
     );
     if (!ok || !mounted) return;
     await _runAction(
-      () => _api.cancelPickup(widget.pickupId, reason: _noteController.text.trim()),
+      () => _api.cancelPickup(widget.pickupId, reason: reason),
       successMessage: 'Pickup dibatalkan.',
     );
   }
@@ -229,26 +231,11 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
     }
   }
 
-  void _goBack() {
-    if (Navigator.of(context).canPop()) {
-      Navigator.of(context).pop();
-    } else {
-      context.go(AppRoutes.collector);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Pickup #${shortPickupId(widget.pickupId)}'),
-      ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () => _load(showSpinner: false),
-          child: PageBody(children: _buildChildren(context)),
-        ),
-      ),
+    return RefreshIndicator(
+      onRefresh: () => _load(showSpinner: false),
+      child: PageBody(children: _buildChildren(context)),
     );
   }
 
@@ -266,14 +253,13 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
             onRetry: _load,
           ),
         ),
-        _backButton(),
       ];
     }
 
     final showWeighing = detail.canWeigh;
     return [
-      _StatusPanel(detail: detail),
-      if (detail.statusReason.isNotEmpty) _ReasonCard(reason: detail.statusReason),
+      PickupStatusPanel(detail: detail),
+      if (detail.statusReason.isNotEmpty) PickupReasonCard(reason: detail.statusReason),
       if (_error)
         AppCard(
           child: PickupErrorRow(
@@ -282,11 +268,11 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
             onRetry: () => _load(showSpinner: false),
           ),
         ),
-      if (_actionError != null) _ErrorBanner(message: _actionError!),
+      if (_actionError != null) PickupErrorBanner(message: _actionError!),
       if (detail.canAccept) _buildAcceptCard(),
-      if (detail.isAssigned && detail.actions.isNotEmpty)
+      if (detail.isAssigned && (detail.actions.isNotEmpty || detail.isCancellable))
         _buildActionsCard(detail),
-      if (detail.isCancellable) _buildCancelButton(),
+      if (detail.isCancellable && !detail.isAssigned) _buildCancelButton(detail),
       const SectionTitle(title: 'Jadwal dan lokasi'),
       _buildLocationCard(detail),
       SectionTitle(title: showWeighing ? 'Penimbangan' : 'Rincian barang'),
@@ -294,21 +280,10 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
       const SectionTitle(title: 'Ringkasan'),
       _buildSummaryCard(detail),
       const SectionTitle(title: 'Riwayat status'),
-      _buildHistoryCard(detail),
-      _backButton(),
+      PickupHistoryCard(detail: detail),
     ];
   }
 
-  Widget _backButton() => Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: _goBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-          label: const Text('Kembali'),
-        ),
-      );
-
-  // --------------------------------------------------------------------------
 
   Widget _buildAcceptCard() {
     return AppCard(
@@ -342,7 +317,7 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
             maxLines: 3,
             enabled: !_busy,
             decoration: const InputDecoration(
-              labelText: 'Catatan atau alasan (wajib jika menandai gagal)',
+              labelText: 'Catatan atau alasan (wajib jika menandai gagal atau membatalkan)',
               border: OutlineInputBorder(),
             ),
           ),
@@ -364,6 +339,14 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
                         onPressed: _busy ? null : () => _changeStatus(action),
                         child: Text(action.label),
                       ),
+              if (detail.isCancellable)
+                OutlinedButton(
+                  onPressed: _busy ? null : () => _cancel(detail),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: kPickupDangerColor,
+                  ),
+                  child: const Text('Batalkan pickup'),
+                ),
             ],
           ),
         ],
@@ -371,11 +354,11 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
     );
   }
 
-  Widget _buildCancelButton() {
+  Widget _buildCancelButton(PickupDetail detail) {
     return Align(
       alignment: Alignment.centerLeft,
       child: OutlinedButton(
-        onPressed: _busy ? null : _cancel,
+        onPressed: _busy ? null : () => _cancel(detail),
         style: OutlinedButton.styleFrom(foregroundColor: kPickupDangerColor),
         child: const Text('Batalkan pickup'),
       ),
@@ -391,25 +374,25 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _InfoRow(label: 'Tanggal', value: formatDateLong(d.scheduledDate)),
-          _InfoRow(
+          PickupInfoRow(label: 'Tanggal', value: formatDateLong(d.scheduledDate)),
+          PickupInfoRow(
             label: 'Rentang waktu',
             value: d.timeSlotDisplay.isEmpty ? '–' : d.timeSlotDisplay,
           ),
-          _InfoRow(
+          PickupInfoRow(
             label: 'Alamat',
             value: d.pickupAddress.isEmpty ? '–' : d.pickupAddress,
           ),
           if (d.addressDetail.isNotEmpty)
-            _InfoRow(label: 'Detail alamat', value: d.addressDetail),
+            PickupInfoRow(label: 'Detail alamat', value: d.addressDetail),
           if (d.canSeeContact && phone != null && phone.isNotEmpty)
-            _InfoRow(
+            PickupInfoRow(
               label: 'Nomor HP',
               value: phone,
               onTap: () => _open(Uri(scheme: 'tel', path: phone)),
             )
           else if (!d.canSeeContact)
-            const _InfoRow(
+            const PickupInfoRow(
               label: 'Nomor HP',
               value: 'Tampil setelah kamu mengambil tugas ini.',
             ),
@@ -512,8 +495,8 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
           children: [
             ...rows,
             const SizedBox(height: AppSpacing.sm),
-            _InfoRow(label: 'Total perkiraan', value: formatKg(d.estimatedWeight)),
-            _InfoRow(
+            PickupInfoRow(label: 'Total perkiraan', value: formatKg(d.estimatedWeight)),
+            PickupInfoRow(
               label: 'Total aktual',
               value: d.actualWeight == null ? 'Belum ditimbang' : formatKg(d.actualWeight),
             ),
@@ -540,277 +523,30 @@ class _CollectorPickupDetailPageState extends State<CollectorPickupDetailPage> {
   }
 
   Widget _buildSummaryCard(PickupDetail d) {
-    final textTheme = Theme.of(context).textTheme;
     final giver = d.giverName;
 
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _InfoRow(label: 'Nomor pickup', value: '#${shortPickupId(d.id)}'),
-          _InfoRow(label: 'Status', value: d.statusDisplay),
-          _InfoRow(label: 'Jumlah jenis', value: '${d.items.length}'),
-          _InfoRow(
+          PickupInfoRow(label: 'Nomor pickup', value: '#${shortPickupId(d.id)}'),
+          PickupInfoRow(label: 'Status', value: d.statusDisplay),
+          PickupInfoRow(label: 'Jumlah jenis', value: '${d.items.length}'),
+          PickupInfoRow(
             label: 'Insentif',
             value: d.incentiveAllocationDisplay.isEmpty ? '–' : d.incentiveAllocationDisplay,
           ),
-          _InfoRow(
+          PickupInfoRow(
             label: 'Petugas',
             value: (d.collectorName == null || d.collectorName!.isEmpty)
                 ? 'Belum ditugaskan'
                 : d.collectorName!,
           ),
           if (d.canSeeContact && !d.isOwner && giver != null && giver.isNotEmpty)
-            _InfoRow(label: 'Pemberi barang', value: giver),
+            PickupInfoRow(label: 'Pemberi barang', value: giver),
           const Divider(height: AppSpacing.sm * 2),
-          ..._rewardBlock(d, textTheme),
+          PickupRewardBlock(detail: d),
         ],
-      ),
-    );
-  }
-
-  /// Reward text rules of detail.html.
-  List<Widget> _rewardBlock(PickupDetail d, TextTheme textTheme) {
-    String title;
-    String? amount;
-    String note;
-
-    if (d.status == PickupStatus.completed) {
-      if (d.payoutPending) {
-        title = 'Penimbangan selesai · menunggu verifikasi admin';
-        amount = d.actualReward == null ? null : formatRupiah(d.actualReward!);
-        note = d.actualReward == null
-            ? 'Tarif belum tersedia untuk menghitung insentif.'
-            : 'Insentif akan diproses setelah diverifikasi.';
-      } else {
-        title = d.incentiveAllocation == 'wallet'
-            ? 'Insentif telah dikirim ke wallet'
-            : 'Insentif telah dicatat sebagai donasi';
-        amount = d.actualReward == null ? null : formatRupiah(d.actualReward!);
-        note = d.actualReward == null
-            ? 'Pickup selesai diverifikasi, tetapi nilai insentif belum tersedia.'
-            : '';
-      }
-    } else {
-      title = 'Perkiraan insentif';
-      amount = d.estimatedReward == null ? null : formatRupiah(d.estimatedReward!);
-      note = 'Nilai akhir mengikuti hasil penimbangan.';
-    }
-
-    return [
-      Text(title, style: textTheme.bodySmall),
-      if (amount != null) Text(amount, style: textTheme.titleLarge),
-      if (note.isNotEmpty) Text(note, style: textTheme.bodySmall),
-    ];
-  }
-
-  Widget _buildHistoryCard(PickupDetail d) {
-    if (d.statusHistory.isEmpty) {
-      return const AppCard(
-        child: EmptyState(
-          icon: Icons.history_rounded,
-          title: 'Belum ada riwayat',
-          message: 'Perubahan status akan tercatat di sini.',
-        ),
-      );
-    }
-    final textTheme = Theme.of(context).textTheme;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final e in d.statusHistory)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(e.newStatusDisplay, style: textTheme.titleSmall),
-                  Text(
-                    [
-                      formatDateTime(e.createdAt),
-                      if (e.changedByName != null && e.changedByName!.isNotEmpty)
-                        e.changedByName!,
-                    ].join(' · '),
-                    style: textTheme.bodySmall,
-                  ),
-                  if (e.note.isNotEmpty) Text(e.note, style: textTheme.bodySmall),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-// ============================================================================
-// Small widgets
-// ============================================================================
-
-class _StatusPanel extends StatelessWidget {
-  const _StatusPanel({required this.detail});
-
-  final PickupDetail detail;
-
-  static IconData _icon(String status) {
-    switch (status) {
-      case PickupStatus.pending:
-        return Icons.hourglass_empty_rounded;
-      case PickupStatus.assigned:
-        return Icons.assignment_ind_outlined;
-      case PickupStatus.onTheWay:
-        return Icons.local_shipping_outlined;
-      case PickupStatus.arrived:
-        return Icons.place_outlined;
-      case PickupStatus.weighing:
-        return Icons.scale_outlined;
-      case PickupStatus.completed:
-        return Icons.check_circle_outline_rounded;
-      default:
-        return Icons.cancel_outlined;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tone = PickupTone.forStatus(detail.status);
-    final textTheme = Theme.of(context).textTheme;
-    final endDate = detail.status == PickupStatus.completed
-        ? detail.completedAt
-        : detail.status == PickupStatus.cancelled
-            ? detail.cancelledAt
-            : null;
-    final endLabel =
-        detail.status == PickupStatus.completed ? 'Selesai pada' : 'Dibatalkan pada';
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: tone.panelBg,
-        border: Border.all(color: tone.panelBorder),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(_icon(detail.status), color: tone.badgeFg, size: 32),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'STATUS PENJEMPUTAN',
-                  style: textTheme.labelSmall?.copyWith(color: tone.badgeFg),
-                ),
-                Text(
-                  detail.statusDisplay,
-                  style: textTheme.titleLarge?.copyWith(color: tone.badgeFg),
-                ),
-                if (detail.statusMessage.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(detail.statusMessage, style: textTheme.bodyMedium),
-                ],
-                if (endDate != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    '$endLabel ${formatDateTime(endDate)}',
-                    style: textTheme.bodySmall,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReasonCard extends StatelessWidget {
-  const _ReasonCard({required this.reason});
-
-  final String reason;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: PickupTone.red.panelBg,
-        border: Border.all(color: PickupTone.red.panelBorder),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        reason,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: PickupTone.red.badgeFg,
-        ),
-      ),
-    );
-  }
-}
-
-class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: PickupTone.red.panelBg,
-        border: Border.all(color: PickupTone.red.panelBorder),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.error_outline, color: PickupTone.red.badgeFg, size: 20),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: PickupTone.red.badgeFg,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value, this.onTap});
-
-  final String label;
-  final String value;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: textTheme.bodySmall),
-            Text(
-              value,
-              style: textTheme.bodyMedium?.copyWith(
-                decoration: onTap == null ? null : TextDecoration.underline,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

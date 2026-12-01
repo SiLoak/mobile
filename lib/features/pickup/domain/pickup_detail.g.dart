@@ -154,3 +154,55 @@ Map<String, dynamic> _$PickupDetailToJson(PickupDetail instance) =>
       'payout_pending': instance.payoutPending,
       'actions': instance.actions,
     };
+
+PickupChoice _$PickupChoiceFromJson(Map<String, dynamic> json) => PickupChoice(
+  value: json['value'] as String,
+  label: json['label'] as String,
+);
+
+Map<String, dynamic> _$PickupChoiceToJson(PickupChoice instance) =>
+    <String, dynamic>{'value': instance.value, 'label': instance.label};
+
+WasteTypeOption _$WasteTypeOptionFromJson(Map<String, dynamic> json) =>
+    WasteTypeOption(
+      id: (json['id'] as num).toInt(),
+      name: json['name'] as String,
+      category: json['category'] as String? ?? '',
+      ratePerKg: decimalFromJson(json['rate_per_kg']),
+    );
+
+Map<String, dynamic> _$WasteTypeOptionToJson(WasteTypeOption instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'name': instance.name,
+      'category': instance.category,
+      'rate_per_kg': instance.ratePerKg,
+    };
+
+PickupOptions _$PickupOptionsFromJson(Map<String, dynamic> json) =>
+    PickupOptions(
+      maxDaysAhead: (json['max_days_ahead'] as num?)?.toInt() ?? 30,
+      timeSlots:
+          (json['time_slots'] as List<dynamic>?)
+              ?.map((e) => PickupChoice.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          [],
+      incentiveAllocations:
+          (json['incentive_allocations'] as List<dynamic>?)
+              ?.map((e) => PickupChoice.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          [],
+      wasteTypes:
+          (json['waste_types'] as List<dynamic>?)
+              ?.map((e) => WasteTypeOption.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          [],
+    );
+
+Map<String, dynamic> _$PickupOptionsToJson(PickupOptions instance) =>
+    <String, dynamic>{
+      'max_days_ahead': instance.maxDaysAhead,
+      'time_slots': instance.timeSlots,
+      'incentive_allocations': instance.incentiveAllocations,
+      'waste_types': instance.wasteTypes,
+    };

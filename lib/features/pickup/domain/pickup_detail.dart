@@ -1,5 +1,6 @@
 import 'package:json_annotation/json_annotation.dart';
-import 'package:siloak_mobile/features/pickup/domain/pickup_request.dart' show decimalFromJson;
+import 'package:siloak_mobile/features/pickup/domain/pickup_request.dart'
+  show decimalFromJson;
 
 part 'pickup_detail.g.dart';
 
@@ -76,7 +77,7 @@ class PickupAction {
   });
 
   factory PickupAction.fromJson(Map<String, dynamic> json) =>
-    _$PickupActionFromJson(json);
+      _$PickupActionFromJson(json);
 
   final String status;
   final String label;
@@ -130,7 +131,7 @@ class PickupDetail {
   });
 
   factory PickupDetail.fromJson(Map<String, dynamic> json) =>
-    _$PickupDetailFromJson(json);
+      _$PickupDetailFromJson(json);
 
   final String id;
 
@@ -220,4 +221,69 @@ class PickupDetail {
   final List<PickupAction> actions;
 
   Map<String, dynamic> toJson() => _$PickupDetailToJson(this);
+}
+
+@JsonSerializable(fieldRename: FieldRename.snake)
+class PickupChoice {
+  const PickupChoice({required this.value, required this.label});
+
+  factory PickupChoice.fromJson(Map<String, dynamic> json) =>
+      _$PickupChoiceFromJson(json);
+
+  final String value;
+
+  final String label;
+
+  Map<String, dynamic> toJson() => _$PickupChoiceToJson(this);
+}
+
+@JsonSerializable(fieldRename: FieldRename.snake)
+class WasteTypeOption {
+  const WasteTypeOption({
+    required this.id,
+    required this.name,
+    this.category = '',
+    this.ratePerKg,
+  });
+
+  factory WasteTypeOption.fromJson(Map<String, dynamic> json) =>
+      _$WasteTypeOptionFromJson(json);
+
+  final int id;
+  final String name;
+
+  @JsonKey(defaultValue: '')
+  final String category;
+
+  @JsonKey(fromJson: decimalFromJson)
+  final double? ratePerKg;
+
+  Map<String, dynamic> toJson() => _$WasteTypeOptionToJson(this);
+}
+
+@JsonSerializable(fieldRename: FieldRename.snake)
+class PickupOptions {
+  const PickupOptions({
+    this.maxDaysAhead = 30,
+    this.timeSlots = const [],
+    this.incentiveAllocations = const [],
+    this.wasteTypes = const [],
+  });
+
+  factory PickupOptions.fromJson(Map<String, dynamic> json) =>
+      _$PickupOptionsFromJson(json);
+
+  @JsonKey(defaultValue: 30)
+  final int maxDaysAhead;
+
+  @JsonKey(defaultValue: <PickupChoice>[])
+  final List<PickupChoice> timeSlots;
+
+  @JsonKey(defaultValue: <PickupChoice>[])
+  final List<PickupChoice> incentiveAllocations;
+
+  @JsonKey(defaultValue: <WasteTypeOption>[])
+  final List<WasteTypeOption> wasteTypes;
+
+  Map<String, dynamic> toJson() => _$PickupOptionsToJson(this);
 }
