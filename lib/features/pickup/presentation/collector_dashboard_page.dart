@@ -519,9 +519,7 @@ class _CollectorDashboardPageState extends State<CollectorDashboardPage> {
               _PickupTile(
                 pickup: queue[i],
                 isNew: false,
-                onDetail: widget.onOpenDetail == null
-                  ? null
-                  : () => widget.onOpenDetail!(queue[i].id),
+                onDetail: () => _openDetail(queue[i].id),
               ),
             ],
             const SizedBox(height: AppSpacing.sm),
@@ -572,9 +570,7 @@ class _CollectorDashboardPageState extends State<CollectorDashboardPage> {
                 isNew: true,
                 accepting: _acceptingIds.contains(_available[i].id),
                 onAccept: () => _accept(_available[i]),
-                onDetail: widget.onOpenDetail == null
-                    ? null
-                    : () => widget.onOpenDetail!(_available[i].id),
+                onDetail: () => _openDetail(_available[i].id),
               ),
             ],
             const SizedBox(height: AppSpacing.sm),
