@@ -9,10 +9,11 @@ import 'package:siloak_mobile/core/widgets/feature_placeholder.dart';
 import 'package:siloak_mobile/core/widgets/page_body.dart';
 import 'package:siloak_mobile/features/location/data/location_api_client.dart';
 import 'package:siloak_mobile/features/location/domain/collection_point.dart';
+import 'package:siloak_mobile/features/location/presentation/widgets/opening_badge.dart';
 
 /// Lists collection points (fitur 1), searches them by name, address, or a
 /// place looked up on OpenStreetMap (fitur 2), and shows each address
-/// (fitur 3).
+/// (fitur 3), service type (fitur 6), and opening status (fitur 5).
 class LocationPage extends StatefulWidget {
   const LocationPage({super.key, this.client, this.onOpenPoint});
 
@@ -367,6 +368,8 @@ class _PointCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
+                const SizedBox(height: AppSpacing.xs),
+                OpeningBadge(isOpen: point.isOpen, label: point.openingLabel),
               ],
             ),
           ),

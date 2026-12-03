@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:siloak_mobile/app/theme/app_colors.dart';
 import 'package:siloak_mobile/app/theme/app_spacing.dart';
 import 'package:siloak_mobile/core/widgets/app_card.dart';
@@ -6,10 +7,15 @@ import 'package:siloak_mobile/core/widgets/empty_state.dart';
 import 'package:siloak_mobile/core/widgets/page_body.dart';
 import 'package:siloak_mobile/features/location/data/location_api_client.dart';
 import 'package:siloak_mobile/features/location/domain/collection_point.dart';
+import 'package:siloak_mobile/features/location/domain/service_category.dart';
+import 'package:siloak_mobile/features/location/presentation/widgets/opening_badge.dart';
+import 'package:siloak_mobile/features/location/presentation/widgets/static_osm_map.dart';
 
 /// Shows one collection point and its address (fitur 3). When the server has
 /// no address stored, it is looked up on OpenStreetMap through
-/// `/location/api/points/:id/address/`.
+/// `/location/api/points/:id/address/`. It also shows the point on a map with
+/// its coordinates (fitur 4), its opening hours (fitur 5), and its service
+/// type (fitur 6).
 class PointDetailPage extends StatefulWidget {
   const PointDetailPage({super.key, required this.pointId, this.client});
 
@@ -170,7 +176,83 @@ class _PointDetailPageState extends State<PointDetailPage> {
             ],
           ),
         ),
+        _buildLocationCard(context, point),
+        _InfoCard(
+          icon: Icons.schedule_outlined,
+          title: 'Jam operasional',
+          children: [
+            OpeningBadge(isOpen: point.isOpen, label: point.openingLabel),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              point.operatingHours.trim().isEmpty
+                  ? 'Jam operasional belum tersedia.'
+                  : point.operatingHours.trim(),
+              style: point.operatingHours.trim().isEmpty
+                  ? theme.textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic)
+                  : theme.textTheme.bodyMedium,
+            ),
+          ],
+        ),
+        _InfoCard(
+          icon: Icons.recycling_outlined,
+          title: 'Jenis layanan',
+          children: [
+            Chip(
+              label: Text(point.categoryLabel),
+              visualDensity: VisualDensity.compact,
+              backgroundColor: AppColors.container,
+              side: BorderSide.none,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              serviceDescription(point.category),
+              style: theme.textTheme.bodyMedium,
+            ),
+          ],
+        ),
       ],
+    );
+  }
+
+  Widget _buildLocationCard(BuildContext context, CollectionPoint point) {
+    final theme = Theme.of(context);
+    final coordinates = formatCoordinates(point.latitude, point.longitude);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Lokasi', style: theme.textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          StaticOsmMap(latitude: point.latitude, longitude: point.longitude),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              const Icon(Icons.my_location, size: 18, color: AppColors.textMuted),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Koordinat', style: theme.textTheme.bodySmall),
+                    SelectableText(coordinates, style: theme.textTheme.bodyMedium),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Salin koordinat',
+                icon: const Icon(Icons.copy_outlined),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: coordinates));
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                    const SnackBar(content: Text('Koordinat disalin.')),
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -220,5 +302,49 @@ class _PointDetailPageState extends State<PointDetailPage> {
         child: const Text('Muat ulang alamat'),
       ),
     ];
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({
+    required this.icon,
+    required this.title,
+    required this.children,
+  });
+
+  final IconData icon;
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 40,
+            width: 40,
+            decoration: BoxDecoration(
+              color: AppColors.container,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+            ),
+            child: Icon(icon, color: AppColors.blue),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.titleMedium),
+                const SizedBox(height: AppSpacing.xs),
+                ...children,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
