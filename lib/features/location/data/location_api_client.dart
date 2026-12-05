@@ -48,15 +48,25 @@ class LocationApiClient {
   }
 
   /// Active collection points, optionally filtered by [query] (name or
-  /// address) and measured from [origin]. With an origin the server sorts
-  /// the nearest point first.
-  Future<PointsResponse> fetchPoints({String? query, GeoPoint? origin}) async {
+  /// address), [category], [openNow], and [radiusKm], and measured from
+  /// [origin]. With an origin the server sorts the nearest point first;
+  /// [radiusKm] only applies with an origin.
+  Future<PointsResponse> fetchPoints({
+    String? query,
+    GeoPoint? origin,
+    String? category,
+    bool openNow = false,
+    double? radiusKm,
+  }) async {
     final trimmed = query?.trim() ?? '';
     final response = await _get(
       _uri('/location/api/points/', {
         if (trimmed.isNotEmpty) 'q': trimmed,
         ..._originQuery(origin),
         if (origin != null) 'sort': 'nearest',
+        if (origin != null && radiusKm != null) 'radius': _number(radiusKm),
+        if (category != null && category.isNotEmpty) 'category': category,
+        if (openNow) 'open_now': '1',
       }),
       'Gagal memuat titik pengumpulan.',
     );
@@ -82,6 +92,16 @@ class LocationApiClient {
     return PointAddress.fromJson(response as Map<String, dynamic>);
   }
 
+  /// The address of any coordinate, looked up on OpenStreetMap by the server.
+  Future<String> reverseGeocode(GeoPoint point) async {
+    final response = await _get(
+      _uri('/location/api/reverse/', _originQuery(point)),
+      'Alamat tidak dapat dimuat dari OpenStreetMap.',
+    );
+    return ((response as Map<String, dynamic>)['address'] as String? ?? '')
+        .trim();
+  }
+
   /// Places in Indonesia matching [query]. The server needs 3–120 characters.
   Future<List<PlaceResult>> geocode(String query) async {
     final trimmed = query.trim();
@@ -100,6 +120,10 @@ class LocationApiClient {
         .map(PlaceResult.fromJson)
         .toList();
   }
+
+  static String _number(double value) => value == value.roundToDouble()
+      ? value.toInt().toString()
+      : value.toString();
 
   Future<Object?> _get(Uri uri, String fallback, {String? notFound}) async {
     final http.Response response;

@@ -41,6 +41,11 @@ void main() {
     expect(find.text('2 titik'), findsOneWidget);
     expect(find.text('Bank Sampah Melati'), findsOneWidget);
     expect(find.text('Jl. Margonda Raya No. 1, Depok'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Alamat belum tersedia'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('TPS Kukusan'), findsOneWidget);
     expect(find.text('Alamat belum tersedia'), findsOneWidget);
   });

@@ -100,21 +100,48 @@ class PointAddress {
   }
 }
 
+/// A service type present in a result, with how many points have it.
+class PointCategory {
+  const PointCategory({
+    required this.value,
+    required this.label,
+    required this.count,
+  });
+
+  final String value;
+  final String label;
+  final int count;
+
+  factory PointCategory.fromJson(Map<String, dynamic> json) {
+    return PointCategory(
+      value: json['value'] as String? ?? '',
+      label: json['label'] as String? ?? '',
+      count: (json['count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 /// One page of `/location/api/points/`.
 class PointsResponse {
   const PointsResponse({
     required this.count,
     required this.origin,
     required this.results,
+    this.categories = const [],
   });
 
   final int count;
   final GeoPoint? origin;
   final List<CollectionPoint> results;
 
+  /// Categories counted before the category filter, so every choice stays
+  /// visible while one is selected.
+  final List<PointCategory> categories;
+
   factory PointsResponse.fromJson(Map<String, dynamic> json) {
     final origin = json['origin'];
     final results = json['results'] as List<dynamic>? ?? const [];
+    final categories = json['categories'] as List<dynamic>? ?? const [];
     return PointsResponse(
       count: (json['count'] as num?)?.toInt() ?? results.length,
       origin: origin is Map<String, dynamic>
@@ -126,6 +153,11 @@ class PointsResponse {
       results: results
           .whereType<Map<String, dynamic>>()
           .map(CollectionPoint.fromJson)
+          .toList(),
+      categories: categories
+          .whereType<Map<String, dynamic>>()
+          .map(PointCategory.fromJson)
+          .where((category) => category.value.isNotEmpty)
           .toList(),
     );
   }
