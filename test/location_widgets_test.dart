@@ -79,6 +79,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(requests.last.queryParameters['q'], 'beji');
+    await tester.scrollUntilVisible(
+      find.text('Depo Beji'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Depo Beji'), findsOneWidget);
     expect(find.text('Bank Sampah Melati'), findsNothing);
 

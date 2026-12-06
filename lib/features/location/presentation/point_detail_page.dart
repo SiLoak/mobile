@@ -5,6 +5,7 @@ import 'package:siloak_mobile/app/theme/app_spacing.dart';
 import 'package:siloak_mobile/core/widgets/app_card.dart';
 import 'package:siloak_mobile/core/widgets/empty_state.dart';
 import 'package:siloak_mobile/core/widgets/page_body.dart';
+import 'package:siloak_mobile/features/location/data/link_opener.dart';
 import 'package:siloak_mobile/features/location/data/location_api_client.dart';
 import 'package:siloak_mobile/features/location/domain/collection_point.dart';
 import 'package:siloak_mobile/features/location/domain/service_category.dart';
@@ -17,12 +18,20 @@ import 'package:siloak_mobile/features/location/presentation/widgets/static_osm_
 /// its coordinates (fitur 4), its opening hours (fitur 5), and its service
 /// type (fitur 6).
 class PointDetailPage extends StatefulWidget {
-  const PointDetailPage({super.key, required this.pointId, this.client});
+  const PointDetailPage({
+    super.key,
+    required this.pointId,
+    this.client,
+    this.openLink = openExternalLink,
+  });
 
   final String pointId;
 
   /// Injected in tests. When null the page creates and owns its own client.
   final LocationApiClient? client;
+
+  /// Opens the OpenStreetMap directions for "Lihat rute".
+  final LinkOpener openLink;
 
   @override
   State<PointDetailPage> createState() => _PointDetailPageState();
@@ -214,6 +223,18 @@ class _PointDetailPageState extends State<PointDetailPage> {
     );
   }
 
+  Future<void> _openDirections(BuildContext context, CollectionPoint point) async {
+    final fromServer = Uri.tryParse(point.directionsUrl);
+    final uri = fromServer != null && fromServer.hasScheme
+        ? fromServer
+        : directionsUri(point.latitude, point.longitude);
+    final opened = await widget.openLink(uri);
+    if (opened || !context.mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(content: Text('Tidak ada aplikasi untuk membuka peta.')),
+    );
+  }
+
   Widget _buildLocationCard(BuildContext context, CollectionPoint point) {
     final theme = Theme.of(context);
     final coordinates = formatCoordinates(point.latitude, point.longitude);
@@ -250,6 +271,16 @@ class _PointDetailPageState extends State<PointDetailPage> {
                 },
               ),
             ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              key: const Key('point-directions'),
+              onPressed: () => _openDirections(context, point),
+              icon: const Icon(Icons.directions_outlined),
+              label: const Text('Lihat rute'),
+            ),
           ),
         ],
       ),

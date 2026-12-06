@@ -11,6 +11,7 @@ import 'package:siloak_mobile/features/location/data/device_locator.dart';
 import 'package:siloak_mobile/features/location/data/location_api_client.dart';
 import 'package:siloak_mobile/features/location/domain/collection_point.dart';
 import 'package:siloak_mobile/features/location/presentation/widgets/opening_badge.dart';
+import 'package:siloak_mobile/features/location/presentation/widgets/static_osm_map.dart';
 
 /// Lists collection points (fitur 1), searches them by name, address, or a
 /// place looked up on OpenStreetMap (fitur 2), and shows each address
@@ -59,6 +60,7 @@ class _LocationPageState extends State<LocationPage> {
   String? _category;
   bool _openNow = false;
   double? _radiusKm;
+  bool _showMap = false;
 
   static const _radiusChoices = [1.0, 3.0, 5.0, 10.0];
 
@@ -279,7 +281,19 @@ class _LocationPageState extends State<LocationPage> {
         ),
         _buildSearchCard(context),
         _buildFilters(context),
-        SectionTitle(title: _listTitle),
+        SectionTitle(
+          title: _listTitle,
+          trailing: _loading || _error != null || _points.isEmpty
+              ? null
+              : TextButton.icon(
+                  key: const Key('location-toggle-map'),
+                  onPressed: () => setState(() => _showMap = !_showMap),
+                  icon: Icon(_showMap ? Icons.list : Icons.map_outlined, size: 18),
+                  label: Text(_showMap ? 'Sembunyikan peta' : 'Peta'),
+                ),
+        ),
+        if (_showMap && !_loading && _error == null && _points.isNotEmpty)
+          _buildMap(),
         ..._buildResults(context),
       ],
     );
@@ -413,6 +427,56 @@ class _LocationPageState extends State<LocationPage> {
               deleteButtonTooltipMessage: 'Hapus lokasi',
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// The listed points (nearest first when an origin is set) on one map.
+  static const _mapMarkerLimit = 30;
+
+  Widget _buildMap() {
+    final origin = _origin;
+    final shown = _points.take(_mapMarkerLimit).toList();
+    return AppCard(
+      key: const Key('location-points-map'),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          StaticOsmMap.markers(
+            height: 220,
+            markers: [
+              if (origin != null)
+                MapMarker(
+                  latitude: origin.latitude,
+                  longitude: origin.longitude,
+                  label: origin.label,
+                  isOrigin: true,
+                ),
+              for (final point in shown)
+                MapMarker(
+                  latitude: point.latitude,
+                  longitude: point.longitude,
+                  label: point.name,
+                  onTap: () => _openPoint(point),
+                ),
+            ],
+          ),
+          if (_points.length > shown.length)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.sm,
+                AppSpacing.xs,
+                0,
+              ),
+              child: Text(
+                'Peta menampilkan ${shown.length} dari ${_points.length} titik'
+                '${origin != null ? ' terdekat' : ''}.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
         ],
       ),
     );
