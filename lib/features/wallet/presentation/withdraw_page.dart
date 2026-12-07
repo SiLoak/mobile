@@ -1,11 +1,10 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:http/http.dart' as http;
-import 'package:siloak_mobile/app/theme/app_spacing.dart';
-import 'package:siloak_mobile/core/widgets/app_card.dart';
-import 'package:siloak_mobile/core/widgets/page_body.dart';
+import 'package:siloak_mobile/app/theme/app_colors.dart';
+import 'package:siloak_mobile/features/wallet/data/wallet_api_client.dart';
+import 'package:siloak_mobile/features/wallet/domain/wallet_formatters.dart';
+import 'package:siloak_mobile/features/wallet/domain/wallet_models.dart';
 
 class WithdrawPage extends StatefulWidget {
   const WithdrawPage({super.key});
@@ -15,189 +14,480 @@ class WithdrawPage extends StatefulWidget {
 }
 
 class _WithdrawPageState extends State<WithdrawPage> {
-  static const String _baseUrl = 'http://10.0.2.2:8000';
-  static const _banks = ['BCA', 'BNI', 'BRI', 'Mandiri', 'BSI', 'SeaBank'];
-  static const _ewallets = ['GoPay', 'OVO', 'DANA', 'ShopeePay'];
-
+  final _api = WalletApiClient();
   final _formKey = GlobalKey<FormState>();
-  final _accountNumberCtrl = TextEditingController();
-  final _accountHolderCtrl = TextEditingController();
-  final _amountCtrl = TextEditingController();
+  final _amountController = TextEditingController();
+  final _accountNumberController = TextEditingController();
+  final _accountHolderController = TextEditingController();
 
-  String _destType = 'bank';
-  String _destName = 'BCA';
-  bool _submitting = false;
-  String? _error;
+  double _balance = 0;
+  bool _isLoadingBalance = true;
+  bool _isSubmitting = false;
+  String? _loadError;
+
+  String _destinationType = 'bank';
+  String _destinationName = 'BCA';
+
+  @override
+  void initState() {
+    super.initState();
+    _amountController.addListener(() => setState(() {}));
+    _loadBalance();
+  }
 
   @override
   void dispose() {
-    _accountNumberCtrl.dispose();
-    _accountHolderCtrl.dispose();
-    _amountCtrl.dispose();
+    _api.close();
+    _amountController.dispose();
+    _accountNumberController.dispose();
+    _accountHolderController.dispose();
     super.dispose();
   }
 
-  List<String> get _currentDestinations =>
-      _destType == 'ewallet' ? _ewallets : _banks;
+  Future<void> _loadBalance() async {
+    setState(() {
+      _isLoadingBalance = true;
+      _loadError = null;
+    });
 
-  int get _transferFee {
-    if (_destType == 'ewallet') {
-      return _destName == 'DANA' ? 500 : 1000;
+    try {
+      final summary = await _api.fetchSummary();
+      if (!mounted) return;
+      setState(() {
+        _balance = summary.balance;
+        _isLoadingBalance = false;
+      });
+    } on WalletApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = e.message;
+        _isLoadingBalance = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = 'Gagal memuat saldo dompet.';
+        _isLoadingBalance = false;
+      });
     }
-    return _destName == 'BNI' ? 0 : 2500;
   }
 
-  int get _amountInt => int.tryParse(_amountCtrl.text.trim()) ?? 0;
-  int get _serviceFee => (_amountInt * 0.02).round();
-  int get _totalDeduction => _amountInt + _transferFee + _serviceFee;
+  Map<String, int> get _currentFeeMap => _destinationType == 'ewallet'
+      ? WalletFeeConfig.ewalletTransferFees
+      : WalletFeeConfig.bankTransferFees;
+
+  int get _parsedAmount =>
+      int.tryParse(_amountController.text.replaceAll(RegExp(r'[^0-9]'), '')) ??
+      0;
+
+  WithdrawalFeeBreakdown get _feeBreakdown => WalletFeeConfig.calculate(
+    destinationType: _destinationType,
+    destinationName: _destinationName,
+    amount: _parsedAmount.toDouble(),
+  );
+
+  void _changeDestinationType(String nextType) {
+    if (_destinationType == nextType) return;
+    final map = nextType == 'ewallet'
+        ? WalletFeeConfig.ewalletTransferFees
+        : WalletFeeConfig.bankTransferFees;
+    setState(() {
+      _destinationType = nextType;
+      _destinationName = map.keys.first;
+    });
+  }
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
-    try {
-      final res = await http.post(
-        Uri.parse('$_baseUrl/wallet/api/withdraw/'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'destination_type': _destType,
-          'destination_name': _destName,
-          'account_number': _accountNumberCtrl.text.trim(),
-          'account_holder': _accountHolderCtrl.text.trim(),
-          'amount': _amountCtrl.text.trim(),
-        }),
-      );
-      final body = jsonDecode(res.body) as Map<String, dynamic>;
-      if (res.statusCode == 200 && body['ok'] == true && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Permintaan penarikan berhasil diajukan.'),
+
+    final breakdown = _feeBreakdown;
+    if (breakdown.totalDeduction > _balance) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Saldo tidak cukup untuk nominal penarikan beserta biaya transfer dan layanan.',
           ),
-        );
-        context.pop();
-      } else {
-        setState(() {
-          _error =
-              body['error']?.toString() ??
-              body['errors']?.toString() ??
-              'Gagal mengajukan penarikan.';
-          _submitting = false;
-        });
-      }
-    } catch (e) {
-      setState(() {
-        _error = 'Terjadi kesalahan jaringan: $e';
-        _submitting = false;
-      });
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      await _api.submitWithdrawal(
+        destinationType: _destinationType,
+        destinationName: _destinationName,
+        accountNumber: _accountNumberController.text,
+        accountHolder: _accountHolderController.text,
+        amount: _parsedAmount,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Permintaan penarikan berhasil diajukan.'),
+        ),
+      );
+      context.pop(true);
+    } on WalletApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal mengajukan penarikan saldo.')),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return PageBody(
-      children: [
-        const PageHeader(
-          title: 'Tarik saldo',
-          description:
-              'Formulir penarikan saldo ke rekening bank atau dompet digital.',
+    if (_isLoadingBalance) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_loadError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_loadError!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _loadBalance,
+                child: const Text('Coba lagi'),
+              ),
+            ],
+          ),
         ),
-        AppCard(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_error != null) ...[
-                  Text(_error!, style: const TextStyle(color: Colors.red)),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                DropdownButtonFormField<String>(
-                  value: _destType,
-                  decoration: const InputDecoration(labelText: 'Jenis tujuan'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'bank',
-                      child: Text('Rekening Bank'),
+      );
+    }
+
+    final breakdown = _feeBreakdown;
+    final isInsufficient =
+        _parsedAmount > 0 && breakdown.totalDeduction > _balance;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: AppColors.brandGradient,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Saldo tersedia',
+                    style: TextStyle(color: Colors.white70, fontSize: 12.5),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    WalletFormatters.rupiah(_balance),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
                     ),
-                    DropdownMenuItem(value: 'ewallet', child: Text('E-Wallet')),
-                  ],
-                  onChanged: (v) {
-                    if (v == null) return;
-                    setState(() {
-                      _destType = v;
-                      _destName = _currentDestinations.first;
-                    });
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                DropdownButtonFormField<String>(
-                  value: _destName,
-                  decoration: const InputDecoration(
-                    labelText: 'Bank / E-Wallet',
                   ),
-                  items: _currentDestinations
-                      .map(
-                        (name) =>
-                            DropdownMenuItem(value: name, child: Text(name)),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setState(() => _destName = v);
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  controller: _accountNumberCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Nomor rekening / HP',
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'Tujuan penarikan',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _TypeTab(
+                    label: 'Rekening bank',
+                    icon: Icons.account_balance_outlined,
+                    selected: _destinationType == 'bank',
+                    onTap: () => _changeDestinationType('bank'),
                   ),
-                  validator: (v) {
-                    final s = (v ?? '').trim();
-                    if (s.length < 8) return 'Minimal 8 digit.';
-                    return null;
-                  },
                 ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  controller: _accountHolderCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama pemilik akun',
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _TypeTab(
+                    label: 'E-wallet',
+                    icon: Icons.phone_android_rounded,
+                    selected: _destinationType == 'ewallet',
+                    onTap: () => _changeDestinationType('ewallet'),
                   ),
-                  validator: (v) =>
-                      (v ?? '').trim().isEmpty ? 'Wajib diisi.' : null,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  controller: _amountCtrl,
-                  keyboardType: TextInputType.number,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Nominal penarikan (Rp)',
-                    hintText: 'Minimal 10000',
-                  ),
-                  validator: (v) {
-                    final n = int.tryParse((v ?? '').trim()) ?? 0;
-                    if (n < 10000) return 'Minimal penarikan Rp10.000.';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text('Biaya transfer: Rp$_transferFee'),
-                Text('Biaya layanan (2%): Rp$_serviceFee'),
-                Text(
-                  'Total terpotong: Rp$_totalDeduction',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                FilledButton(
-                  onPressed: _submitting ? null : _submit,
-                  child: Text(_submitting ? 'Mengirim...' : 'Ajukan penarikan'),
                 ),
               ],
             ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _currentFeeMap.entries.map((entry) {
+                final isSelected = _destinationName == entry.key;
+                final feeText = entry.value == 0
+                    ? 'Gratis'
+                    : WalletFormatters.rupiah(entry.value);
+                return ChoiceChip(
+                  label: Text('${entry.key} ($feeText)'),
+                  selected: isSelected,
+                  onSelected: (_) =>
+                      setState(() => _destinationName = entry.key),
+                  selectedColor: AppColors.container,
+                  labelStyle: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected ? AppColors.navy : AppColors.textBody,
+                  ),
+                  side: BorderSide(
+                    color: isSelected ? AppColors.blue : AppColors.border,
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 18),
+            TextFormField(
+              controller: _accountNumberController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: _destinationType == 'ewallet'
+                    ? 'Nomor HP e-wallet'
+                    : 'Nomor rekening',
+                hintText: _destinationType == 'ewallet'
+                    ? '08xxxxxxxxxx'
+                    : 'Masukkan nomor rekening',
+              ),
+              validator: (value) {
+                final trimmed = (value ?? '').trim();
+                if (trimmed.isEmpty) {
+                  return 'Nomor tujuan wajib diisi.';
+                }
+                if (trimmed.length < 6 || trimmed.length > 20) {
+                  return 'Masukkan nomor tujuan yang valid (6–20 digit).';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _accountHolderController,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Nama pemilik akun',
+                hintText: 'Sesuai nama rekening / e-wallet',
+              ),
+              validator: (value) {
+                if ((value ?? '').trim().length < 2) {
+                  return 'Nama pemilik akun wajib diisi.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _amountController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Nominal penarikan',
+                prefixText: 'Rp ',
+                hintText: 'Minimal 10000',
+              ),
+              validator: (value) {
+                final amount = _parsedAmount;
+                if (amount <= 0) {
+                  return 'Masukkan nominal penarikan.';
+                }
+                if (amount < 10000) {
+                  return 'Minimal penarikan adalah Rp 10.000.';
+                }
+                if (_feeBreakdown.totalDeduction > _balance) {
+                  return 'Saldo tidak cukup termasuk biaya layanan & transfer.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isInsufficient
+                    ? AppColors.dangerBackground
+                    : AppColors.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isInsufficient
+                      ? AppColors.dangerBorder
+                      : AppColors.border,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Rincian biaya',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _FeeRow(
+                    label: 'Nominal diterima',
+                    value: WalletFormatters.rupiah(breakdown.amount),
+                  ),
+                  const SizedBox(height: 6),
+                  _FeeRow(
+                    label: 'Biaya transfer ($_destinationName)',
+                    value: WalletFormatters.rupiah(breakdown.transferFee),
+                  ),
+                  const SizedBox(height: 6),
+                  _FeeRow(
+                    label: 'Biaya layanan (2%)',
+                    value: WalletFormatters.rupiah(breakdown.serviceFee),
+                  ),
+                  const Divider(height: 18),
+                  _FeeRow(
+                    label: 'Total dipotong dari saldo',
+                    value: WalletFormatters.rupiah(breakdown.totalDeduction),
+                    isBold: true,
+                    valueColor: isInsufficient
+                        ? AppColors.danger
+                        : AppColors.navy,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: _isSubmitting ? null : _submit,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.navy,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: _isSubmitting
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text(
+                      'Ajukan penarikan',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TypeTab extends StatelessWidget {
+  const _TypeTab({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.container : AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppColors.blue : AppColors.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 18,
+              color: selected ? AppColors.navy : AppColors.textMuted,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: selected ? AppColors.navy : AppColors.textBody,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FeeRow extends StatelessWidget {
+  const _FeeRow({
+    required this.label,
+    required this.value,
+    this.isBold = false,
+    this.valueColor,
+  });
+
+  final String label;
+  final String value;
+  final bool isBold;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: isBold ? FontWeight.w700 : FontWeight.w400,
+            color: isBold ? AppColors.textPrimary : AppColors.textBody,
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: isBold ? FontWeight.w700 : FontWeight.w600,
+            color: valueColor ?? AppColors.textPrimary,
           ),
         ),
       ],

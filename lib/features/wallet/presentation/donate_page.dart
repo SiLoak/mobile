@@ -1,11 +1,9 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:http/http.dart' as http;
-import 'package:siloak_mobile/app/theme/app_spacing.dart';
-import 'package:siloak_mobile/core/widgets/app_card.dart';
-import 'package:siloak_mobile/core/widgets/page_body.dart';
+import 'package:siloak_mobile/app/theme/app_colors.dart';
+import 'package:siloak_mobile/features/wallet/data/wallet_api_client.dart';
+import 'package:siloak_mobile/features/wallet/domain/wallet_formatters.dart';
 
 class DonatePage extends StatefulWidget {
   const DonatePage({super.key});
@@ -15,114 +13,234 @@ class DonatePage extends StatefulWidget {
 }
 
 class _DonatePageState extends State<DonatePage> {
-  static const String _baseUrl = 'http://10.0.2.2:8000';
+  static const _quickAmounts = [5000, 10000, 25000, 50000];
+
+  final _api = WalletApiClient();
   final _formKey = GlobalKey<FormState>();
-  final _amountCtrl = TextEditingController();
-  final _messageCtrl = TextEditingController();
-  bool _submitting = false;
-  String? _error;
+  final _amountController = TextEditingController();
+  final _messageController = TextEditingController();
+
+  double _balance = 0;
+  bool _isLoadingBalance = true;
+  bool _isSubmitting = false;
+  String? _loadError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBalance();
+  }
 
   @override
   void dispose() {
-    _amountCtrl.dispose();
-    _messageCtrl.dispose();
+    _api.close();
+    _amountController.dispose();
+    _messageController.dispose();
     super.dispose();
   }
 
+  Future<void> _loadBalance() async {
+    setState(() {
+      _isLoadingBalance = true;
+      _loadError = null;
+    });
+
+    try {
+      final summary = await _api.fetchSummary();
+      if (!mounted) return;
+      setState(() {
+        _balance = summary.balance;
+        _isLoadingBalance = false;
+      });
+    } on WalletApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = e.message;
+        _isLoadingBalance = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = 'Gagal memuat saldo dompet.';
+        _isLoadingBalance = false;
+      });
+    }
+  }
+
+  int get _parsedAmount =>
+      int.tryParse(_amountController.text.replaceAll(RegExp(r'[^0-9]'), '')) ??
+      0;
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
+
+    setState(() => _isSubmitting = true);
+
     try {
-      final res = await http.post(
-        Uri.parse('$_baseUrl/wallet/api/donate/'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'amount': _amountCtrl.text.trim(),
-          'message': _messageCtrl.text.trim(),
-        }),
+      await _api.submitDonation(
+        amount: _parsedAmount,
+        message: _messageController.text,
       );
-      final body = jsonDecode(res.body) as Map<String, dynamic>;
-      if (res.statusCode == 200 && body['ok'] == true && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Terima kasih! Donasi berhasil dicatat.'),
-          ),
-        );
-        context.pop();
-      } else {
-        setState(() {
-          _error =
-              body['error']?.toString() ??
-              body['errors']?.toString() ??
-              'Gagal memproses donasi.';
-          _submitting = false;
-        });
-      }
-    } catch (e) {
-      setState(() {
-        _error = 'Terjadi kesalahan jaringan: $e';
-        _submitting = false;
-      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Terima kasih! Donasi berhasil dicatat.')),
+      );
+      context.pop(true);
+    } on WalletApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Gagal memproses donasi.')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return PageBody(
-      children: [
-        const PageHeader(
-          title: 'Donasikan insentif',
-          description:
-              'Formulir donasi saldo insentif untuk program mitra SiLoak.',
-        ),
-        AppCard(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_error != null) ...[
-                  Text(_error!, style: const TextStyle(color: Colors.red)),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                TextFormField(
-                  controller: _amountCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Nominal donasi (Rp)',
-                    hintText: 'Minimal 1000',
-                  ),
-                  validator: (v) {
-                    final n = double.tryParse((v ?? '').trim());
-                    if (n == null || n < 1000)
-                      return 'Nominal minimal Rp1.000.';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  controller: _messageCtrl,
-                  maxLength: 180,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Pesan atau dukungan (opsional)',
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                FilledButton(
-                  onPressed: _submitting ? null : _submit,
-                  child: Text(
-                    _submitting ? 'Mengirim...' : 'Konfirmasi donasi',
-                  ),
-                ),
-              ],
-            ),
+    if (_isLoadingBalance) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_loadError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_loadError!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _loadBalance,
+                child: const Text('Coba lagi'),
+              ),
+            ],
           ),
         ),
-      ],
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: AppColors.brandGradient,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Saldo tersedia untuk donasi',
+                    style: TextStyle(color: Colors.white70, fontSize: 12.5),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    WalletFormatters.rupiah(_balance),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Pilih nominal cepat',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _quickAmounts.map((preset) {
+                final enabled = _balance >= preset;
+                return ActionChip(
+                  label: Text(WalletFormatters.rupiah(preset)),
+                  onPressed: enabled
+                      ? () {
+                          _amountController.text = preset.toString();
+                          setState(() {});
+                        }
+                      : null,
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _amountController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Nominal donasi',
+                prefixText: 'Rp ',
+                hintText: 'Masukkan nominal',
+              ),
+              validator: (value) {
+                final amount = _parsedAmount;
+                if (amount <= 0) {
+                  return 'Nominal donasi wajib lebih dari Rp 0.';
+                }
+                if (amount > _balance) {
+                  return 'Nominal melebihi saldo yang tersedia.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _messageController,
+              maxLength: 180,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Pesan atau catatan (opsional)',
+                hintText: 'Tulis pesan dukungan untuk program lingkungan...',
+              ),
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: _isSubmitting ? null : _submit,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.navy,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: _isSubmitting
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.volunteer_activism_outlined, size: 18),
+              label: const Text(
+                'Kirim donasi',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
