@@ -10,6 +10,7 @@ import 'package:siloak_mobile/core/widgets/page_body.dart';
 import 'package:siloak_mobile/features/location/data/device_locator.dart';
 import 'package:siloak_mobile/features/location/data/location_api_client.dart';
 import 'package:siloak_mobile/features/location/domain/collection_point.dart';
+import 'package:siloak_mobile/features/location/domain/service_category.dart';
 import 'package:siloak_mobile/features/location/presentation/widgets/opening_badge.dart';
 import 'package:siloak_mobile/features/location/presentation/widgets/static_osm_map.dart';
 
@@ -61,6 +62,7 @@ class _LocationPageState extends State<LocationPage> {
   bool _openNow = false;
   double? _radiusKm;
   bool _showMap = false;
+  bool _sortByName = false;
 
   static const _radiusChoices = [1.0, 3.0, 5.0, 10.0];
 
@@ -84,12 +86,16 @@ class _LocationPageState extends State<LocationPage> {
     super.dispose();
   }
 
-  Future<void> _loadPoints() async {
+  /// Loads the list. A pull-to-refresh passes [showSpinner] false so the
+  /// current list stays visible while it reloads.
+  Future<void> _loadPoints({bool showSpinner = true}) async {
     final request = ++_request;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (showSpinner) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final response = await _client.fetchPoints(
         query: _query,
@@ -97,12 +103,14 @@ class _LocationPageState extends State<LocationPage> {
         category: _category,
         openNow: _openNow,
         radiusKm: _origin == null ? null : _radiusKm,
+        sortByName: _sortByName,
       );
       if (!mounted || request != _request) return;
       setState(() {
         _points = response.results;
         _categories = response.categories;
         _loading = false;
+        _error = null;
       });
     } on LocationApiException catch (error) {
       if (!mounted || request != _request) return;
@@ -177,6 +185,7 @@ class _LocationPageState extends State<LocationPage> {
       _origin = null;
       _originIsDevice = false;
       _radiusKm = null;
+      _sortByName = false;
     });
     _loadPoints();
   }
@@ -241,6 +250,12 @@ class _LocationPageState extends State<LocationPage> {
     _loadPoints();
   }
 
+  void _selectSort({required bool byName}) {
+    if (byName == _sortByName) return;
+    setState(() => _sortByName = byName);
+    _loadPoints();
+  }
+
   void _selectRadius(double? radius) {
     if (radius == _radiusKm) return;
     setState(() => _radiusKm = radius);
@@ -266,43 +281,61 @@ class _LocationPageState extends State<LocationPage> {
     if (onOpenPoint != null) {
       onOpenPoint(point);
     } else {
-      context.push('${AppRoutes.location}/${point.id}');
+      // Carry the origin so the detail page can show the distance and a
+      // route that starts from it.
+      final origin = _origin;
+      context.push(
+        Uri(
+          path: '${AppRoutes.location}/${point.id}',
+          queryParameters: origin == null
+              ? null
+              : {
+                  'lat': origin.latitude.toStringAsFixed(6),
+                  'lng': origin.longitude.toStringAsFixed(6),
+                },
+        ).toString(),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return PageBody(
-      children: [
-        const PageHeader(
-          title: 'Titik pengumpulan',
-          description:
-              'Temukan titik pengumpulan terdekat beserta alamat dan jam operasional.',
-        ),
-        _buildSearchCard(context),
-        _buildFilters(context),
-        SectionTitle(
-          title: _listTitle,
-          trailing: _loading || _error != null || _points.isEmpty
-              ? null
-              : TextButton.icon(
-                  key: const Key('location-toggle-map'),
-                  onPressed: () => setState(() => _showMap = !_showMap),
-                  icon: Icon(_showMap ? Icons.list : Icons.map_outlined, size: 18),
-                  label: Text(_showMap ? 'Sembunyikan peta' : 'Peta'),
-                ),
-        ),
-        if (_showMap && !_loading && _error == null && _points.isNotEmpty)
-          _buildMap(),
-        ..._buildResults(context),
-      ],
+    return RefreshIndicator(
+      onRefresh: () => _loadPoints(showSpinner: false),
+      child: PageBody(
+        children: [
+          const PageHeader(
+            title: 'Titik pengumpulan',
+            description: 'Temukan titik pengumpulan terdekat beserta alamat dan jam operasional.',
+          ),
+          _buildSearchCard(context),
+          _buildFilters(context),
+          SectionTitle(
+            title: _listTitle,
+            trailing: _loading || _error != null || _points.isEmpty
+                ? null
+                : TextButton.icon(
+                    key: const Key('location-toggle-map'),
+                    onPressed: () => setState(() => _showMap = !_showMap),
+                    icon: Icon(
+                      _showMap ? Icons.list : Icons.map_outlined,
+                      size: 18,
+                    ),
+                    label: Text(_showMap ? 'Sembunyikan peta' : 'Peta'),
+                  ),
+          ),
+          if (_showMap && !_loading && _error == null && _points.isNotEmpty)
+            _buildMap(),
+          ..._buildResults(context),
+        ],
+      ),
     );
   }
 
   String get _listTitle {
     if (_loading) return 'Daftar titik';
     final count = _points.length;
-    if (_origin != null) return '$count titik terdekat';
+    if (_origin != null && !_sortByName) return '$count titik terdekat';
     return '$count titik';
   }
 
@@ -354,7 +387,9 @@ class _LocationPageState extends State<LocationPage> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.gps_fixed),
-              label: Text(_locating ? 'Mencari lokasi...' : 'Gunakan lokasi saya'),
+              label: Text(
+                _locating ? 'Mencari lokasi...' : 'Gunakan lokasi saya',
+              ),
             ),
           ),
           if (_locateError != null) ...[
@@ -514,10 +549,33 @@ class _LocationPageState extends State<LocationPage> {
                 ChoiceChip(
                   label: Text('≤ ${radius.toStringAsFixed(0)} km'),
                   selected: _radiusKm == radius,
-                  onSelected: (selected) => _selectRadius(selected ? radius : null),
+                  onSelected: (selected) =>
+                      _selectRadius(selected ? radius : null),
                 ),
           ],
         ),
+        if (_origin != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('Urutkan:', style: theme.textTheme.bodySmall),
+              ChoiceChip(
+                key: const Key('location-sort-nearest'),
+                label: const Text('Terdekat'),
+                selected: !_sortByName,
+                onSelected: (_) => _selectSort(byName: false),
+              ),
+              ChoiceChip(
+                key: const Key('location-sort-name'),
+                label: const Text('Nama'),
+                selected: _sortByName,
+                onSelected: (_) => _selectSort(byName: true),
+              ),
+            ],
+          ),
+        ],
         if (_categories.isNotEmpty || _category != null) ...[
           const SizedBox(height: AppSpacing.sm),
           SingleChildScrollView(
@@ -622,7 +680,10 @@ class _PointCard extends StatelessWidget {
               color: AppColors.container,
               borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
             ),
-            child: const Icon(Icons.location_on_outlined, color: AppColors.blue),
+            child: const Icon(
+              Icons.location_on_outlined,
+              color: AppColors.blue,
+            ),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -654,7 +715,7 @@ class _PointCard extends StatelessWidget {
           if (distance != null) ...[
             const SizedBox(width: AppSpacing.sm),
             Text(
-              _formatDistance(distance),
+              formatDistance(distance),
               style: theme.textTheme.labelLarge?.copyWith(
                 color: AppColors.navy,
               ),
@@ -664,9 +725,4 @@ class _PointCard extends StatelessWidget {
       ),
     );
   }
-}
-
-String _formatDistance(double km) {
-  if (km < 1) return '${(km * 1000).round()} m';
-  return '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
 }

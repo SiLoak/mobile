@@ -19,3 +19,9 @@ String serviceDescription(String category) =>
 /// Formats a coordinate as "-6.368300, 106.831200".
 String formatCoordinates(double latitude, double longitude) =>
     '${latitude.toStringAsFixed(6)}, ${longitude.toStringAsFixed(6)}';
+
+/// "800 m" below one kilometre, otherwise "1,2 km".
+String formatDistance(double km) {
+  if (km < 1) return '${(km * 1000).round()} m';
+  return '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+}

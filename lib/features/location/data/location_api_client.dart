@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -16,12 +17,19 @@ class LocationApiException implements Exception {
 
 /// Client for the public endpoints under `/location/api/` on the SiLoak server.
 class LocationApiClient {
-  LocationApiClient({http.Client? client, Uri? baseUri})
-    : _client = client ?? http.Client(),
-      _baseUri = baseUri ?? kBaseUri;
+  LocationApiClient({
+    http.Client? client,
+    Uri? baseUri,
+    this.timeout = const Duration(seconds: 15),
+  }) : _client = client ?? http.Client(),
+       _baseUri = baseUri ?? kBaseUri;
 
   final http.Client _client;
   final Uri _baseUri;
+
+  /// How long to wait for the server before giving up. Address and place
+  /// lookups go through OpenStreetMap on the server, so this stays generous.
+  final Duration timeout;
 
   static const _headers = {'Accept': 'application/json'};
 
@@ -49,21 +57,22 @@ class LocationApiClient {
 
   /// Active collection points, optionally filtered by [query] (name or
   /// address), [category], [openNow], and [radiusKm], and measured from
-  /// [origin]. With an origin the server sorts the nearest point first;
-  /// [radiusKm] only applies with an origin.
+  /// [origin]. With an origin the server sorts the nearest point first unless
+  /// [sortByName]; [radiusKm] only applies with an origin.
   Future<PointsResponse> fetchPoints({
     String? query,
     GeoPoint? origin,
     String? category,
     bool openNow = false,
     double? radiusKm,
+    bool sortByName = false,
   }) async {
     final trimmed = query?.trim() ?? '';
     final response = await _get(
       _uri('/location/api/points/', {
         if (trimmed.isNotEmpty) 'q': trimmed,
         ..._originQuery(origin),
-        if (origin != null) 'sort': 'nearest',
+        if (origin != null) 'sort': sortByName ? 'name' : 'nearest',
         if (origin != null && radiusKm != null) 'radius': _number(radiusKm),
         if (category != null && category.isNotEmpty) 'category': category,
         if (openNow) 'open_now': '1',
@@ -128,7 +137,11 @@ class LocationApiClient {
   Future<Object?> _get(Uri uri, String fallback, {String? notFound}) async {
     final http.Response response;
     try {
-      response = await _client.get(uri, headers: _headers);
+      response = await _client.get(uri, headers: _headers).timeout(timeout);
+    } on TimeoutException {
+      throw const LocationApiException(
+        'Server tidak merespons. Periksa koneksi lalu coba lagi.',
+      );
     } catch (_) {
       throw const LocationApiException(
         'Tidak dapat terhubung ke server. Periksa koneksi internet.',
