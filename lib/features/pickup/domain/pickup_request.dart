@@ -24,6 +24,9 @@ class PickupRequest {
     this.itemNames = const [],
     this.estimatedWeight,
     this.actualWeight,
+    this.estimatedReward,
+    this.actualReward,
+    this.createdAt,
     this.completedAt,
     this.verifiedAt,
   });
@@ -61,6 +64,14 @@ class PickupRequest {
 
   @JsonKey(fromJson: decimalFromJson)
   final double? actualWeight;
+
+  @JsonKey(fromJson: decimalFromJson)
+  final double? estimatedReward;
+
+  @JsonKey(fromJson: decimalFromJson)
+  final double? actualReward;
+
+  final DateTime? createdAt;
 
   final DateTime? completedAt;
 

@@ -24,6 +24,11 @@ PickupRequest _$PickupRequestFromJson(Map<String, dynamic> json) =>
           [],
       estimatedWeight: decimalFromJson(json['estimated_weight']),
       actualWeight: decimalFromJson(json['actual_weight']),
+      estimatedReward: decimalFromJson(json['estimated_reward']),
+      actualReward: decimalFromJson(json['actual_reward']),
+      createdAt: json['created_at'] == null
+          ? null
+          : DateTime.parse(json['created_at'] as String),
       completedAt: json['completed_at'] == null
           ? null
           : DateTime.parse(json['completed_at'] as String),
@@ -46,6 +51,9 @@ Map<String, dynamic> _$PickupRequestToJson(PickupRequest instance) =>
       'item_names': instance.itemNames,
       'estimated_weight': instance.estimatedWeight,
       'actual_weight': instance.actualWeight,
+      'estimated_reward': instance.estimatedReward,
+      'actual_reward': instance.actualReward,
+      'created_at': instance.createdAt?.toIso8601String(),
       'completed_at': instance.completedAt?.toIso8601String(),
       'verified_at': instance.verifiedAt?.toIso8601String(),
     };
