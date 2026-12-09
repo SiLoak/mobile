@@ -127,7 +127,7 @@ class _PickupPageState extends State<PickupPage> {
             ),
           ),
           const SectionTitle(title: 'Pickup aktif'),
-          _buildList(
+          ..._buildList(
             items: active,
             empty: const EmptyState(
               icon: Icons.local_shipping_outlined,
@@ -165,7 +165,7 @@ class _PickupPageState extends State<PickupPage> {
             ),
           ),
           const SectionTitle(title: 'Riwayat pickup'),
-          _buildList(
+          ..._buildList(
             items: finished.take(_historyPreviewCount).toList(),
             empty: const EmptyState(
               icon: Icons.history_rounded,
@@ -190,32 +190,32 @@ class _PickupPageState extends State<PickupPage> {
     );
   }
 
-  Widget _buildList({
+  List<Widget> _buildList({
     required List<PickupRequest> items,
     required Widget empty,
   }) {
     if (_loading) {
-      return const AppCard(child: PickupLoadingRow(text: 'Memuat pickup…'));
+      return const [
+        AppCard(child: PickupLoadingRow(text: 'Memuat pickup…')),
+      ];
     }
     if (_error) {
-      return AppCard(
-        child: PickupErrorRow(
-          text: 'Gagal memuat pickup.',
-          detail: _errorDetail,
-          onRetry: _load,
+      return [
+        AppCard(
+          child: PickupErrorRow(
+            text: 'Gagal memuat pickup.',
+            detail: _errorDetail,
+            onRetry: _load,
+          ),
         ),
-      );
+      ];
     }
-    if (items.isEmpty) return AppCard(child: empty);
+    if (items.isEmpty) return [AppCard(child: empty)];
 
-    return Column(
-      children: [
-        for (final p in items) ...[
-          _PickupTile(pickup: p, onTap: () => _openDetail(p.id)),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-      ],
-    );
+    return [
+      for (final p in items)
+        _PickupTile(pickup: p, onTap: () => _openDetail(p.id)),
+    ];
   }
 }
 

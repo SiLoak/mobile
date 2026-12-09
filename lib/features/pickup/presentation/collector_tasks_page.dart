@@ -144,7 +144,7 @@ class _CollectorTasksPageState extends State<CollectorTasksPage> {
                 ),
             ],
           ),
-          _buildList(ready, visible),
+          ..._buildList(ready, visible),
           AppCard(
             child: Row(
               children: [
@@ -161,49 +161,51 @@ class _CollectorTasksPageState extends State<CollectorTasksPage> {
     );
   }
 
-  Widget _buildList(bool ready, List<PickupRequest> visible) {
+  List<Widget> _buildList(bool ready, List<PickupRequest> visible) {
     if (_loading) {
-      return const AppCard(child: PickupLoadingRow(text: 'Memuat tugas…'));
+      return const [
+        AppCard(child: PickupLoadingRow(text: 'Memuat tugas…')),
+      ];
     }
     if (_error) {
-      return AppCard(
-        child: PickupErrorRow(
-          text: 'Gagal memuat tugas.',
-          detail: _errorDetail,
-          onRetry: _load,
+      return [
+        AppCard(
+          child: PickupErrorRow(
+            text: 'Gagal memuat tugas.',
+            detail: _errorDetail,
+            onRetry: _load,
+          ),
         ),
-      );
+      ];
     }
     if (visible.isEmpty) {
       final filtered = _filter != null && _tasks.isNotEmpty;
-      return AppCard(
-        child: EmptyState(
-          icon: Icons.assignment_outlined,
-          title: filtered ? 'Tidak ada tugas dengan status ini' : 'Belum ada tugas',
-          message: filtered
-              ? 'Pilih filter lain untuk melihat tugas lainnya.'
-              : 'Ambil permintaan pickup dari beranda petugas untuk mulai bekerja.',
-          action: filtered
-              ? OutlinedButton(
-                  onPressed: () => setState(() => _filter = null),
-                  child: const Text('Tampilkan semua'),
-                )
-              : FilledButton(
-                  onPressed: () => context.go(AppRoutes.collector),
-                  child: const Text('Cari permintaan'),
-                ),
+      return [
+        AppCard(
+          child: EmptyState(
+            icon: Icons.assignment_outlined,
+            title: filtered ? 'Tidak ada tugas dengan status ini' : 'Belum ada tugas',
+            message: filtered
+                ? 'Pilih filter lain untuk melihat tugas lainnya.'
+                : 'Ambil permintaan pickup dari beranda petugas untuk mulai bekerja.',
+            action: filtered
+                ? OutlinedButton(
+                    onPressed: () => setState(() => _filter = null),
+                    child: const Text('Tampilkan semua'),
+                  )
+                : FilledButton(
+                    onPressed: () => context.go(AppRoutes.collector),
+                    child: const Text('Cari permintaan'),
+                  ),
+          ),
         ),
-      );
+      ];
     }
 
-    return Column(
-      children: [
-        for (final p in visible) ...[
-          _TaskTile(pickup: p, onTap: () => _openDetail(p.id)),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-      ],
-    );
+    return [
+      for (final p in visible)
+        _TaskTile(pickup: p, onTap: () => _openDetail(p.id)),
+    ];
   }
 }
 

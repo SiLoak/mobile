@@ -133,6 +133,32 @@ Future<void> _scrollTo(
   fail('Widget with key "$key" did not appear while scrolling.');
 }
 
+Future<void> _scrollInnerList(
+  WidgetTester tester,
+  String listKey,
+  String targetKey,
+) async {
+  final inner = find.byKey(ValueKey(listKey));
+  final target = find.byKey(ValueKey(targetKey));
+  for (var attempt = 0; attempt < 40; attempt++) {
+    final innerRect = tester.getRect(inner);
+    if (target.evaluate().isNotEmpty) {
+      final center = tester.getCenter(target);
+      if (center.dy > innerRect.top + 1 && center.dy < innerRect.bottom - 1) {
+        return;
+      }
+      await tester.drag(
+        inner,
+        Offset(0, center.dy < innerRect.top ? 120 : -120),
+      );
+    } else {
+      await tester.drag(inner, const Offset(0, -120));
+    }
+    await tester.pumpAndSettle();
+  }
+  fail('Widget with key "$targetKey" did not become visible in "$listKey".');
+}
+
 Future<void> _completeValidForm(WidgetTester tester) async {
   await _scrollTo(tester, 'waste-type-1');
   await tester.tap(find.byKey(const ValueKey('waste-type-1')));
@@ -283,19 +309,25 @@ void main() {
     expect(find.text('Sudah dipilih'), findsOneWidget);
 
     for (var id = 2; id <= 6; id++) {
-      await _scrollTo(tester, 'waste-type-$id');
+      await _scrollInnerList(tester, 'waste-type-list', 'waste-type-$id');
       await tester.tap(find.byKey(ValueKey('waste-type-$id')));
       await tester.pumpAndSettle();
     }
 
-    await _scrollTo(tester, 'waste-type-7');
+    await _scrollInnerList(tester, 'waste-type-list', 'waste-type-7');
     await tester.tap(find.byKey(const ValueKey('waste-type-7')));
     await tester.pumpAndSettle();
     expect(
       find.text('Maksimal enam jenis barang per setoran.'),
       findsOneWidget,
     );
-    expect(find.text('Sudah dipilih'), findsNWidgets(6));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('waste-type-7')),
+        matching: find.text('Sudah dipilih'),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('validates decimal weight and updates summary totals', (

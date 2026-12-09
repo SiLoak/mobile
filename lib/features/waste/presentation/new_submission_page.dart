@@ -369,11 +369,11 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
             description: widget.pageDescription,
           ),
           const SectionTitle(title: 'Pilih Jenis Barang'),
-          _buildCatalog(theme),
+          ..._buildCatalog(theme),
           const SectionTitle(title: 'Perkiraan Berat'),
           _buildSelectedWeights(),
           const SectionTitle(title: 'Titik Pengumpulan'),
-          _buildCollectionPoints(theme),
+          ..._buildCollectionPoints(theme),
           const SectionTitle(title: 'Alokasi Insentif'),
           _buildIncentiveOptions(theme),
           const SectionTitle(title: 'Ringkasan Setoran'),
@@ -429,73 +429,85 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
     });
   }
 
-  Widget _buildCatalog(ThemeData theme) {
+  List<Widget> _buildCatalog(ThemeData theme) {
     if (_catalogLoading) {
-      return const AppCard(
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.all(AppSpacing.md),
-            child: CircularProgressIndicator(),
+      return const [
+        AppCard(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(AppSpacing.md),
+              child: CircularProgressIndicator(),
+            ),
           ),
         ),
-      );
+      ];
     }
     if (_catalogError != null) {
-      return AppCard(
-        child: EmptyState(
-          icon: Icons.cloud_off_outlined,
-          title: 'Jenis barang gagal dimuat',
-          message: _catalogError!,
-          action: TextButton.icon(
-            key: const ValueKey('retry-waste-types'),
-            onPressed: _loadWasteTypes,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Coba lagi'),
+      return [
+        AppCard(
+          child: EmptyState(
+            icon: Icons.cloud_off_outlined,
+            title: 'Jenis barang gagal dimuat',
+            message: _catalogError!,
+            action: TextButton.icon(
+              key: const ValueKey('retry-waste-types'),
+              onPressed: _loadWasteTypes,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Coba lagi'),
+            ),
           ),
         ),
-      );
+      ];
     }
     if (_wasteTypes == null || _wasteTypes!.isEmpty) {
-      return const AppCard(
-        child: EmptyState(
-          icon: Icons.recycling_outlined,
-          title: 'Katalog belum tersedia',
-          message: 'Jenis barang belum tersedia untuk dipilih saat ini.',
-        ),
-      );
-    }
-
-    return Column(
-      children: [
+      return const [
         AppCard(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-          child: TextField(
-            controller: _searchController,
-            onChanged: (value) => setState(() => _searchQuery = value),
-            decoration: const InputDecoration(
-              border: InputBorder.none,
-              icon: Icon(Icons.search),
-              hintText: 'Cari nama atau kategori barang',
-            ),
+          child: EmptyState(
+            icon: Icons.recycling_outlined,
+            title: 'Katalog belum tersedia',
+            message: 'Jenis barang belum tersedia untuk dipilih saat ini.',
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        if (_filteredWasteTypes.isEmpty)
-          const AppCard(
-            child: EmptyState(
-              icon: Icons.search_off_outlined,
-              title: 'Barang tidak ditemukan',
-              message: 'Coba kata kunci pencarian yang lain.',
-            ),
-          )
-        else
-          for (final type in _filteredWasteTypes)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _buildWasteTypeOption(type, theme),
-            ),
-      ],
-    );
+      ];
+    }
+
+    return [
+      AppCard(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        child: TextField(
+          controller: _searchController,
+          onChanged: (value) => setState(() => _searchQuery = value),
+          decoration: const InputDecoration(
+            border: InputBorder.none,
+            icon: Icon(Icons.search),
+            hintText: 'Cari nama atau kategori barang',
+          ),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      if (_filteredWasteTypes.isEmpty)
+        const AppCard(
+          child: EmptyState(
+            icon: Icons.search_off_outlined,
+            title: 'Barang tidak ditemukan',
+            message: 'Coba kata kunci pencarian yang lain.',
+          ),
+        )
+      else
+        SizedBox(
+          height: 360,
+          child: ListView.separated(
+            key: const ValueKey('waste-type-list'),
+            primary: false,
+            padding: EdgeInsets.zero,
+            itemCount: _filteredWasteTypes.length,
+            separatorBuilder: (context, index) =>
+                const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (context, index) =>
+                _buildWasteTypeOption(_filteredWasteTypes[index], theme),
+          ),
+        ),
+    ];
   }
 
   Widget _buildWasteTypeOption(WasteType type, ThemeData theme) {
@@ -589,31 +601,35 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
     );
   }
 
-  Widget _buildCollectionPoints(ThemeData theme) {
+  List<Widget> _buildCollectionPoints(ThemeData theme) {
     if (_pointsLoading) {
-      return const AppCard(
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.all(AppSpacing.md),
-            child: CircularProgressIndicator(),
+      return const [
+        AppCard(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(AppSpacing.md),
+              child: CircularProgressIndicator(),
+            ),
           ),
         ),
-      );
+      ];
     }
     if (_pointsError != null) {
-      return AppCard(
-        child: EmptyState(
-          icon: Icons.location_off_outlined,
-          title: 'Titik pengumpulan gagal dimuat',
-          message: _pointsError!,
-          action: TextButton.icon(
-            key: const ValueKey('retry-collection-points'),
-            onPressed: _loadCollectionPoints,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Coba lagi'),
+      return [
+        AppCard(
+          child: EmptyState(
+            icon: Icons.location_off_outlined,
+            title: 'Titik pengumpulan gagal dimuat',
+            message: _pointsError!,
+            action: TextButton.icon(
+              key: const ValueKey('retry-collection-points'),
+              onPressed: _loadCollectionPoints,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Coba lagi'),
+            ),
           ),
         ),
-      );
+      ];
     }
     if (_collectionPoints == null || _collectionPoints!.isEmpty) {
       final previousPointWarning = _selectedPoint == null
@@ -621,43 +637,51 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
           : _selectedPoint!.id.isEmpty
           ? 'Titik sebelumnya tidak tersedia. Pilih titik lain jika ada.'
           : 'Titik sebelumnya (ID ${_selectedPoint!.id}) tidak tersedia. Pilih titik lain jika ada.';
-      return AppCard(
-        key: const ValueKey('empty-collection-points'),
-        child: EmptyState(
-          icon: Icons.location_off_outlined,
-          title: 'Belum ada titik pengumpulan',
-          message:
-              previousPointWarning ??
-              'Titik pengumpulan belum tersedia untuk dipilih.',
+      return [
+        AppCard(
+          key: const ValueKey('empty-collection-points'),
+          child: EmptyState(
+            icon: Icons.location_off_outlined,
+            title: 'Belum ada titik pengumpulan',
+            message:
+                previousPointWarning ??
+                'Titik pengumpulan belum tersedia untuk dipilih.',
+          ),
         ),
-      );
+      ];
     }
 
     final selectedPointAvailable = _collectionPoints!.any(
       (point) => point.id == _selectedPoint?.id,
     );
-    return Column(
-      children: [
-        if (_selectedPoint != null && !selectedPointAvailable) ...[
-          AppCard(
-            child: Text(
-              _selectedPoint!.id.isEmpty
-                  ? 'Titik sebelumnya tidak tersedia. Pilih titik pengumpulan lain.'
-                  : 'Titik sebelumnya (ID ${_selectedPoint!.id}) tidak tersedia. Pilih titik pengumpulan lain.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.warning,
-              ),
+    return [
+      if (_selectedPoint != null && !selectedPointAvailable) ...[
+        AppCard(
+          child: Text(
+            _selectedPoint!.id.isEmpty
+                ? 'Titik sebelumnya tidak tersedia. Pilih titik pengumpulan lain.'
+                : 'Titik sebelumnya (ID ${_selectedPoint!.id}) tidak tersedia. Pilih titik pengumpulan lain.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: AppColors.warning,
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-        for (final point in _collectionPoints!)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: _buildCollectionPointOption(point, theme),
-          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
       ],
-    );
+      SizedBox(
+        height: 320,
+        child: ListView.separated(
+          key: const ValueKey('collection-point-list'),
+          primary: false,
+          padding: EdgeInsets.zero,
+          itemCount: _collectionPoints!.length,
+          separatorBuilder: (context, index) =>
+              const SizedBox(height: AppSpacing.sm),
+          itemBuilder: (context, index) =>
+              _buildCollectionPointOption(_collectionPoints![index], theme),
+        ),
+      ),
+    ];
   }
 
   bool _isWasteTypeAvailable(String id) =>
