@@ -12,6 +12,7 @@ abstract final class AppRoutes {
   static const history = '/history';
 
   static const wasteNew = '/waste/new';
+  static const wasteHistory = '/waste/history';
   static const profileEdit = '/profile/edit';
   static const walletWithdraw = '/wallet/withdraw';
   static const walletDonate = '/wallet/donate';

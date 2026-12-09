@@ -44,8 +44,10 @@ features/<feature>/
 └── presentation/  # Pages and feature widgets
 ```
 
-The current skeleton only fills `presentation/`. `data/` and `domain/` are reserved for the
-next implementation step so screens do not reach into API code directly.
+Features are being implemented incrementally. The Waste module now includes domain models,
+validation, an authenticated API client, and presentation flows; see
+`lib/features/waste/README.md` for its API verification status and local testing notes.
+Other feature modules may still be in transition.
 
 ## Navigation
 

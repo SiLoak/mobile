@@ -28,6 +28,7 @@ import 'package:siloak_mobile/features/wallet/presentation/withdraw_page.dart';
 import 'package:siloak_mobile/features/waste/presentation/edit_submission_page.dart';
 import 'package:siloak_mobile/features/waste/presentation/new_submission_page.dart';
 import 'package:siloak_mobile/features/waste/presentation/submission_detail_page.dart';
+import 'package:siloak_mobile/features/waste/presentation/waste_history_page.dart';
 import 'package:siloak_mobile/features/waste/presentation/waste_page.dart';
 
 class AppRouter {
@@ -180,8 +181,20 @@ class AppRouter {
     GoRoute(
       path: AppRoutes.wasteNew,
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) =>
-          const StandalonePage(title: 'Setor Loak', child: NewSubmissionPage()),
+      builder: (context, state) => StandalonePage(
+        title: 'Setor Loak',
+        child: NewSubmissionPage(
+          returnSubmissionIdOnSuccess: state.extra == true,
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.wasteHistory,
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => const StandalonePage(
+        title: 'Riwayat setoran',
+        child: WasteHistoryPage(),
+      ),
     ),
     GoRoute(
       path: '/waste/:submissionId',
