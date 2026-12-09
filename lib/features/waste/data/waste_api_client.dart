@@ -200,7 +200,17 @@ class WasteApiClient {
       final request = http.Request(method, _uri(path))..headers.addAll(headers);
       if (body != null) request.body = body;
       final streamed = await _client.send(request).timeout(requestTimeout);
-      return await http.Response.fromStream(streamed).timeout(requestTimeout);
+      final response = await http.Response.fromStream(streamed)
+          .timeout(requestTimeout);
+      if (response.statusCode >= 400 && response.body.contains(token)) {
+        return http.Response(
+          response.body.replaceAll(token, '[redacted]'),
+          response.statusCode,
+          headers: response.headers,
+          request: response.request,
+        );
+      }
+      return response;
     } on TimeoutException catch (error) {
       throw WasteApiException(
         'Permintaan ke server melewati batas waktu. Coba lagi.',
