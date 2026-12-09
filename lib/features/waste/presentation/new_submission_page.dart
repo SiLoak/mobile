@@ -494,8 +494,19 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
           ),
         )
       else
-        for (final type in _filteredWasteTypes)
-          _buildWasteTypeOption(type, theme),
+        SizedBox(
+          height: 360,
+          child: ListView.separated(
+            key: const ValueKey('waste-type-list'),
+            primary: false,
+            padding: EdgeInsets.zero,
+            itemCount: _filteredWasteTypes.length,
+            separatorBuilder: (context, index) =>
+                const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (context, index) =>
+                _buildWasteTypeOption(_filteredWasteTypes[index], theme),
+          ),
+        ),
     ];
   }
 
@@ -657,8 +668,19 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
         ),
         const SizedBox(height: AppSpacing.sm),
       ],
-      for (final point in _collectionPoints!)
-        _buildCollectionPointOption(point, theme),
+      SizedBox(
+        height: 320,
+        child: ListView.separated(
+          key: const ValueKey('collection-point-list'),
+          primary: false,
+          padding: EdgeInsets.zero,
+          itemCount: _collectionPoints!.length,
+          separatorBuilder: (context, index) =>
+              const SizedBox(height: AppSpacing.sm),
+          itemBuilder: (context, index) =>
+              _buildCollectionPointOption(_collectionPoints![index], theme),
+        ),
+      ),
     ];
   }
 
