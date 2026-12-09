@@ -2,12 +2,14 @@ class WasteType {
   const WasteType({
     required this.id,
     required this.name,
+    this.category,
     this.description,
     this.pricePerKg,
   });
 
   final String id;
   final String name;
+  final String? category;
   final String? description;
   final double? pricePerKg;
 
@@ -21,6 +23,12 @@ class WasteType {
                   json['jenis_sampah'] ??
                   '')
               .toString(),
+      category: _nullableString(
+        json['category'] ??
+            json['waste_category'] ??
+            json['kategori'] ??
+            json['kategori_sampah'],
+      ),
       description: _nullableString(json['description'] ?? json['deskripsi']),
       pricePerKg: _toDouble(
         json['price_per_kg'] ??
@@ -34,6 +42,7 @@ class WasteType {
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
+    if (category != null) 'category': category,
     if (description != null) 'description': description,
     if (pricePerKg != null) 'price_per_kg': pricePerKg,
   };

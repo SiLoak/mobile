@@ -97,7 +97,7 @@ class WasteApiClient {
     ]);
   }
 
-  Future<Submission> createSubmission(SubmissionDraft draft) async {
+  Future<Submission?> createSubmission(SubmissionDraft draft) async {
     final response = await _request(
       'POST',
       WasteApiContract.submissionsPath,
@@ -106,7 +106,10 @@ class WasteApiClient {
     _expectStatus(response, const {
       200,
       201,
+      202,
+      204,
     }, fallback: 'Gagal membuat pengajuan setoran.');
+    if (response.body.trim().isEmpty) return null;
     return Submission.fromJson(_parseObject(response.body));
   }
 

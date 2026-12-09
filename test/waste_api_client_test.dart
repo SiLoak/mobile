@@ -178,7 +178,13 @@ void main() {
       'collection_point': '4',
       'incentive_preference': 'donation',
     });
-    expect(result.id, '18');
+    expect(result?.id, '18');
+  });
+
+  test('returns null when create succeeds without a response body', () async {
+    final client = makeClient((request) async => http.Response('', 204));
+
+    expect(await client.createSubmission(_draft()), isNull);
   });
 
   test('patches pending submission with draft payload', () async {
@@ -242,6 +248,27 @@ void main() {
     expect(captured?.url.path, '/api/test-fixture/collection-points/');
     expect(points.results.single, isA<CollectionPoint>());
     expect(points.results.single.latitude, -6.2);
+  });
+
+  test('parses collection points from the default adapter path', () async {
+    http.Request? captured;
+    final client = makeClient((request) async {
+      captured = request;
+      return fixtureResponse({
+        'results': [
+          {
+            'id': 4,
+            'name': 'Titik Uji',
+            'address': 'Alamat Uji',
+            'operating_hours': '08.00-16.00',
+          },
+        ],
+      });
+    });
+
+    final page = await client.getCollectionPoints();
+    expect(captured?.url.path, '/api/location/api/points/');
+    expect(page.results.single.name, 'Titik Uji');
   });
 
   test(
