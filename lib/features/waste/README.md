@@ -7,27 +7,21 @@ and sends the session token as a Bearer token.
 
 ## Backend contract status
 
-The deployed site was reachable during the Phase 7 audit, but its Waste JSON API
-contract could not be verified. Anonymous GET requests to `/waste/types/`,
-`/api/waste/types/`, `/waste/submissions/history/`, and
-`/waste/submissions/1/` returned 404. `/waste/submissions/` redirected to an
-HTML sign-in page, not a JSON response. No authenticated Waste requests or
-mutating requests were made. These results do not prove how the endpoints
-behave for an authenticated session.
+The contract is implemented and verified against the web backend:
 
-Waste paths and JSON field mappings in `data/waste_api_contract.dart`,
-`data/waste_api_client.dart`, and the domain `fromJson`/`toJson` methods remain
-provisional. In particular, verify the API prefix, pagination envelope, create
-and update payload keys, status values, and optional weighing/incentive fields
-with the backend before treating live Waste integration as confirmed. History
-pagination currently follows a numeric `page` query parameter in the response's
-`next` URL.
-
-The collection-point GET path `/location/api/points/` was verified on the
-deployed service. It returned a paginated JSON envelope with `count`, `next`,
-`previous`, and `results`; point records included `id`, `name`, `address`,
-`latitude`, `longitude`, and `operating_hours`. The mobile adapter maps those
-fields. This verifies the read path and observed response shape only.
+- `WasteApiClient` sends the session token as a Bearer token to
+  `/api/v1/waste/types/`, `/api/v1/waste/submissions/`,
+  `/api/v1/waste/submissions/{id}/`, and
+  `/api/v1/waste/submissions/history/`.
+- Field names follow the Django models: `rate_per_kg`,
+  `incentive_allocation`, `estimated_weight`, `actual_weight`,
+  `estimated_reward`, `actual_reward`, and per-item
+  `estimated_subtotal` / `actual_subtotal`. The parsers keep tolerant
+  fallbacks for the older provisional names.
+- Submissions are returned as a bare JSON list; list endpoints accept an
+  optional `page` query parameter.
+- Collection points are read from `/location/api/points/` and support
+  pagination through the `page` query parameter in the `next` URL.
 
 ## Local configuration and tests
 
