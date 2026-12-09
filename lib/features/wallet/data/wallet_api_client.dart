@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:siloak_mobile/core/config.dart';
@@ -18,14 +20,22 @@ class WalletApiException implements Exception {
 }
 
 class WalletApiClient {
-  WalletApiClient({http.Client? client, Uri? baseUri, AuthSessionStore? store})
-    : _client = client ?? http.Client(),
-      _baseUri = baseUri ?? kBaseUri,
-      _store = store ?? const AuthSessionStore();
+  WalletApiClient({
+    http.Client? client,
+    Uri? baseUri,
+    AuthSessionStore? store,
+    this.requestTimeout = const Duration(seconds: 20),
+  }) : _client = client ?? http.Client(),
+       _baseUri = baseUri ?? kBaseUri,
+       _store = store ?? const AuthSessionStore();
+  static const String walletPath = '/api/v1/wallet/';
+  static const String withdrawalsPath = '/api/v1/wallet/withdrawals/';
+  static const String donationsPath = '/api/v1/wallet/donations/';
 
   final http.Client _client;
   final Uri _baseUri;
   final AuthSessionStore _store;
+  final Duration requestTimeout;
 
   void close() {
     _client.close();
@@ -45,10 +55,28 @@ class WalletApiClient {
     };
   }
 
+  Future<http.Response> _perform(Future<http.Response> Function() send) async {
+    try {
+      return await send().timeout(requestTimeout);
+    } on TimeoutException {
+      throw const WalletApiException(
+        'Permintaan ke server melewati batas waktu. Coba lagi.',
+      );
+    } on http.ClientException {
+      throw const WalletApiException(
+        'Tidak dapat terhubung ke server. Periksa koneksi internet.',
+      );
+    } on SocketException {
+      throw const WalletApiException(
+        'Tidak dapat terhubung ke server. Periksa koneksi internet.',
+      );
+    }
+  }
+
   Future<WalletSummary> fetchSummary() async {
-    final response = await _client.get(
-      _uri('/wallet/api/'),
-      headers: await _headers(),
+    final headers = await _headers();
+    final response = await _perform(
+      () => _client.get(_uri(walletPath), headers: headers),
     );
 
     final data = _decodeJsonMap(
@@ -67,10 +95,13 @@ class WalletApiClient {
   }
 
   Future<String> updateIncentivePreference(String defaultIncentive) async {
-    final response = await _client.post(
-      _uri('/wallet/api/preference/'),
-      headers: await _headers(jsonBody: true),
-      body: jsonEncode({'default_incentive': defaultIncentive}),
+    final headers = await _headers(jsonBody: true);
+    final response = await _perform(
+      () => _client.patch(
+        _uri(walletPath),
+        headers: headers,
+        body: jsonEncode({'default_incentive': defaultIncentive}),
+      ),
     );
 
     final data = _decodeJsonMap(
@@ -78,7 +109,7 @@ class WalletApiClient {
       fallbackError: 'Gagal menyimpan pilihan insentif.',
     );
 
-    if (response.statusCode == 200 && data['ok'] == true) {
+    if (response.statusCode == 200) {
       return (data['default_incentive'] as String?) ?? defaultIncentive;
     }
 
@@ -92,10 +123,13 @@ class WalletApiClient {
     required int amount,
     String message = '',
   }) async {
-    final response = await _client.post(
-      _uri('/wallet/api/donate/'),
-      headers: await _headers(jsonBody: true),
-      body: jsonEncode({'amount': amount, 'message': message.trim()}),
+    final headers = await _headers(jsonBody: true);
+    final response = await _perform(
+      () => _client.post(
+        _uri(donationsPath),
+        headers: headers,
+        body: jsonEncode({'amount': amount, 'message': message.trim()}),
+      ),
     );
 
     final data = _decodeJsonMap(
@@ -103,7 +137,7 @@ class WalletApiClient {
       fallbackError: 'Gagal memproses donasi.',
     );
 
-    if (response.statusCode == 200 && data['ok'] == true) {
+    if (response.statusCode == 201) {
       return;
     }
 
@@ -120,16 +154,19 @@ class WalletApiClient {
     required String accountHolder,
     required int amount,
   }) async {
-    final response = await _client.post(
-      _uri('/wallet/api/withdraw/'),
-      headers: await _headers(jsonBody: true),
-      body: jsonEncode({
-        'destination_type': destinationType,
-        'destination_name': destinationName,
-        'account_number': accountNumber.trim(),
-        'account_holder': accountHolder.trim(),
-        'amount': amount,
-      }),
+    final headers = await _headers(jsonBody: true);
+    final response = await _perform(
+      () => _client.post(
+        _uri(withdrawalsPath),
+        headers: headers,
+        body: jsonEncode({
+          'destination_type': destinationType,
+          'destination_name': destinationName,
+          'account_number': accountNumber.trim(),
+          'account_holder': accountHolder.trim(),
+          'amount': amount,
+        }),
+      ),
     );
 
     final data = _decodeJsonMap(
@@ -137,7 +174,7 @@ class WalletApiClient {
       fallbackError: 'Gagal mengajukan penarikan saldo.',
     );
 
-    if (response.statusCode == 200 && data['ok'] == true) {
+    if (response.statusCode == 201) {
       return;
     }
 
@@ -151,16 +188,13 @@ class WalletApiClient {
     http.Response response, {
     required String fallbackError,
   }) {
-    final contentType = response.headers['content-type'] ?? '';
     final trimmed = response.body.trimLeft();
 
-    if (response.statusCode == 401 ||
-        response.statusCode == 403 ||
-        trimmed.startsWith('<!DOCTYPE') ||
+    if (trimmed.startsWith('<!DOCTYPE') ||
         trimmed.startsWith('<html') ||
-        (contentType.contains('text/html') && !trimmed.startsWith('{'))) {
+        (response.statusCode == 401 || response.statusCode == 403)) {
       throw WalletApiException(
-        'Sesi login tidak valid atau endpoint belum menerima token autentikasi.',
+        'Sesi login tidak valid. Silakan masuk kembali.',
         statusCode: response.statusCode,
       );
     }
@@ -183,7 +217,7 @@ class WalletApiClient {
       }
     }
 
-    final flattened = _flattenErrors(data['errors']);
+    final flattened = _flattenErrors(data['errors'] ?? data);
     if (flattened != null && flattened.isNotEmpty) {
       return flattened;
     }
