@@ -121,7 +121,7 @@ Future<http.Response> _fixtureResponse(http.Request request) async {
   if (request.url.path == '${WasteApiContract.submissionsPath}31/') {
     return http.Response(jsonEncode(_submissionFixture()), 200);
   }
-  if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
+  if (request.url.path == WasteApiContract.wasteTypesPath) {
     return http.Response(
       jsonEncode({
         'results': [
@@ -136,7 +136,7 @@ Future<http.Response> _fixtureResponse(http.Request request) async {
       200,
     );
   }
-  if (request.url.path == '${WasteApiContract.collectionPointsPath}') {
+  if (request.url.path == WasteApiContract.collectionPointsPath) {
     return http.Response(
       jsonEncode({
         'results': [_pointFixture()],

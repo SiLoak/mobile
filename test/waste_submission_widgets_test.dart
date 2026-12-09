@@ -97,10 +97,10 @@ Future<void> _pumpSubmissionPage(
 }
 
 Future<http.Response> _fixtureHandler(http.Request request) async {
-  if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
+  if (request.url.path == WasteApiContract.wasteTypesPath) {
     return http.Response(jsonEncode({'results': _wasteTypeFixtures()}), 200);
   }
-  if (request.url.path == '${WasteApiContract.collectionPointsPath}') {
+  if (request.url.path == WasteApiContract.collectionPointsPath) {
     return http.Response(
       jsonEncode({
         'results': [_pointFixture()],
@@ -157,7 +157,7 @@ void main() {
     await _pumpSubmissionPage(
       tester,
       handler: (request) async {
-        if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
+        if (request.url.path == WasteApiContract.wasteTypesPath) {
           return catalogResponse.future;
         }
         return _fixtureHandler(request);
@@ -182,11 +182,11 @@ void main() {
     await _pumpSubmissionPage(
       tester,
       handler: (request) async {
-        if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
+        if (request.url.path == WasteApiContract.wasteTypesPath) {
           return http.Response('[]', 200);
         }
         if (request.url.path ==
-            '${WasteApiContract.collectionPointsPath}') {
+            WasteApiContract.collectionPointsPath) {
           return http.Response('[]', 200);
         }
         return _fixtureHandler(request);
@@ -211,7 +211,7 @@ void main() {
     await _pumpSubmissionPage(
       tester,
       handler: (request) async {
-        if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
+        if (request.url.path == WasteApiContract.wasteTypesPath) {
           catalogRequests++;
           if (catalogRequests == 1) {
             return http.Response('{"detail":"Gagal memuat katalog."}', 500);
@@ -237,7 +237,7 @@ void main() {
       tester,
       handler: (request) async {
         if (request.url.path ==
-            '${WasteApiContract.collectionPointsPath}') {
+            WasteApiContract.collectionPointsPath) {
           pointRequests++;
           if (pointRequests == 1) {
             return http.Response('{"detail":"Gagal memuat titik."}', 500);
@@ -263,7 +263,7 @@ void main() {
     await _pumpSubmissionPage(
       tester,
       handler: (request) async {
-        if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
+        if (request.url.path == WasteApiContract.wasteTypesPath) {
           return http.Response(
             jsonEncode({'results': _wasteTypeFixtures(count: 7)}),
             200,
