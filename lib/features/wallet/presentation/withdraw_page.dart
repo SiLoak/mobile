@@ -297,22 +297,25 @@ class _WithdrawPageState extends State<WithdrawPage> {
             TextFormField(
               controller: _accountNumberController,
               keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(20),
+              ],
               decoration: InputDecoration(
                 labelText: _destinationType == 'ewallet'
                     ? 'Nomor HP e-wallet'
                     : 'Nomor rekening',
                 hintText: _destinationType == 'ewallet'
-                    ? '08xxxxxxxxxx'
-                    : 'Masukkan nomor rekening',
+                    ? '08xxxxxxxxxx (8–20 digit)'
+                    : 'Minimal 8 digit, maksimal 20 digit',
               ),
               validator: (value) {
                 final trimmed = (value ?? '').trim();
                 if (trimmed.isEmpty) {
                   return 'Nomor tujuan wajib diisi.';
                 }
-                if (trimmed.length < 6 || trimmed.length > 20) {
-                  return 'Masukkan nomor tujuan yang valid (6–20 digit).';
+                if (trimmed.length < 8 || trimmed.length > 20) {
+                  return 'Nomor tujuan harus 8–20 digit.';
                 }
                 return null;
               },
