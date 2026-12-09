@@ -35,7 +35,7 @@ class AppRouter {
   AppRouter({required SessionController session}) : _session = session {
     router = GoRouter(
       navigatorKey: _rootNavigatorKey,
-      initialLocation: AppRoutes.login,
+      initialLocation: AppRoutes.home,
       refreshListenable: session,
       redirect: _guard,
       routes: _routes,
