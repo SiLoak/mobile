@@ -43,7 +43,8 @@ class Submission {
   bool get hasActualWeight =>
       status == SubmissionStatus.verified &&
       (reportedActualWeightKg != null ||
-          items.any((item) => item.actualWeightKg != null));
+          (items.isNotEmpty &&
+              items.every((item) => item.actualWeightKg != null)));
 
   double get estimatedIncentiveValue =>
       items.fold(0, (total, item) => total + item.estimatedValue);

@@ -348,4 +348,106 @@ void main() {
     expect(requests, 2);
     expect(find.text('Setoran #14'), findsOneWidget);
   });
+
+  testWidgets('history loads next page and keeps newest-first ordering', (
+    tester,
+  ) async {
+    final requests = <Uri>[];
+    await _pumpWasteRoute(
+      tester,
+      initialLocation: '/waste/history',
+      handler: (request) async {
+        requests.add(request.url);
+        if (request.url.path ==
+            '/api${WasteApiContract.submissionHistoryPath}') {
+          if (request.url.queryParameters['page'] == '2') {
+            return http.Response(
+              jsonEncode({
+                'count': 2,
+                'next': null,
+                'results': [
+                  _submissionFixture('40', 'pending', '2026-12-01T10:00:00Z'),
+                ],
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'count': 2,
+              'next':
+                  'https://test.invalid/api${WasteApiContract.submissionHistoryPath}?page=2',
+              'results': [
+                _submissionFixture('41', 'verified', '2026-12-02T10:00:00Z'),
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('submission-card-41')), findsOneWidget);
+
+    await _scrollTo(tester, 'load-more-waste-history');
+    await tester.tap(find.byKey(const ValueKey('load-more-waste-history')));
+    await tester.pumpAndSettle();
+
+    expect(requests, hasLength(2));
+    expect(requests.last.queryParameters['page'], '2');
+    expect(find.byKey(const ValueKey('submission-card-40')), findsOneWidget);
+    final newerTop = tester.getTopLeft(
+      find.byKey(const ValueKey('submission-card-41')),
+    );
+    final olderTop = tester.getTopLeft(
+      find.byKey(const ValueKey('submission-card-40')),
+    );
+    expect(newerTop.dy, lessThan(olderTop.dy));
+    expect(find.byKey(const ValueKey('load-more-waste-history')), findsNothing);
+  });
+
+  testWidgets('history retries a failed next-page request', (tester) async {
+    var pageTwoRequests = 0;
+    await _pumpWasteRoute(
+      tester,
+      initialLocation: '/waste/history',
+      handler: (request) async {
+        if (request.url.path ==
+            '/api${WasteApiContract.submissionHistoryPath}') {
+          if (request.url.queryParameters['page'] == '2') {
+            pageTwoRequests++;
+            if (pageTwoRequests == 1) {
+              return http.Response('{"detail":"Coba lagi."}', 500);
+            }
+            return _pageResponse([
+              _submissionFixture('42', 'pending', '2026-12-01T10:00:00Z'),
+            ]);
+          }
+          return http.Response(
+            jsonEncode({
+              'next':
+                  'https://test.invalid/api${WasteApiContract.submissionHistoryPath}?page=2',
+              'results': [
+                _submissionFixture('43', 'pending', '2026-12-02T10:00:00Z'),
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      },
+    );
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'load-more-waste-history');
+    await tester.tap(find.byKey(const ValueKey('load-more-waste-history')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Server sedang bermasalah'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('retry-waste-history-more')));
+    await tester.pumpAndSettle();
+
+    expect(pageTwoRequests, 2);
+    expect(find.byKey(const ValueKey('submission-card-42')), findsOneWidget);
+  });
 }

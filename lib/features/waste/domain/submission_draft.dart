@@ -21,9 +21,12 @@ class SubmissionDraft {
 
   SubmissionValidationResult validate() {
     final errors = <String>[];
+    final point = collectionPoint;
 
-    if (collectionPoint == null) {
+    if (point == null) {
       errors.add('Pilih satu titik pengumpulan.');
+    } else if (point.id.trim().isEmpty) {
+      errors.add('Titik pengumpulan belum valid.');
     }
     if (items.isEmpty) {
       errors.add('Tambahkan minimal satu jenis sampah.');
@@ -31,7 +34,7 @@ class SubmissionDraft {
 
     final uniqueTypeIds = <String>{};
     for (final item in items) {
-      if (item.wasteTypeId.isEmpty) {
+      if (item.wasteTypeId.trim().isEmpty) {
         errors.add('Jenis sampah belum valid.');
       } else {
         uniqueTypeIds.add(item.wasteTypeId);

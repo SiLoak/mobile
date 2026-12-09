@@ -25,9 +25,12 @@ class _WasteHistoryPageState extends State<WasteHistoryPage> {
   List<Submission>? _submissions;
   SubmissionStatus? _statusFilter;
   String? _errorMessage;
+  String? _loadMoreError;
+  int? _nextPage;
   int _loadGeneration = 0;
   bool _loading = true;
   bool _refreshing = false;
+  bool _loadingMore = false;
 
   @override
   void initState() {
@@ -50,6 +53,8 @@ class _WasteHistoryPageState extends State<WasteHistoryPage> {
       _loading = !hasData;
       _refreshing = hasData;
       _errorMessage = null;
+      _loadMoreError = null;
+      _loadingMore = false;
     });
 
     try {
@@ -65,6 +70,7 @@ class _WasteHistoryPageState extends State<WasteHistoryPage> {
         });
       setState(() {
         _submissions = sorted;
+        _nextPage = _pageNumberFromNext(page.next);
         _loading = false;
         _refreshing = false;
       });
@@ -89,6 +95,51 @@ class _WasteHistoryPageState extends State<WasteHistoryPage> {
     if (submission.id.isEmpty) return;
     await context.push<void>('/waste/${Uri.encodeComponent(submission.id)}');
     if (mounted) await _loadHistory();
+  }
+
+  Future<void> _loadMoreHistory() async {
+    final page = _nextPage;
+    if (page == null || _loadingMore) return;
+    final generation = _loadGeneration;
+    setState(() {
+      _loadingMore = true;
+      _loadMoreError = null;
+    });
+
+    try {
+      final result = await _apiClient.getSubmissionHistory(page: page);
+      if (!mounted || generation != _loadGeneration) return;
+      final combined = [...?_submissions, ...result.results]
+        ..sort((first, second) {
+          final firstDate = first.createdAt;
+          final secondDate = second.createdAt;
+          if (firstDate == null) return secondDate == null ? 0 : 1;
+          if (secondDate == null) return -1;
+          return secondDate.compareTo(firstDate);
+        });
+      setState(() {
+        _submissions = combined;
+        _nextPage = _pageNumberFromNext(result.next);
+        _loadingMore = false;
+      });
+    } on WasteApiException catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _loadMoreError = error.message;
+        _loadingMore = false;
+      });
+    } catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _loadMoreError = 'Gagal memuat halaman berikutnya: $error';
+        _loadingMore = false;
+      });
+    }
+  }
+
+  int? _pageNumberFromNext(String? next) {
+    if (next == null) return null;
+    return int.tryParse(Uri.tryParse(next)?.queryParameters['page'] ?? '');
   }
 
   @override
@@ -170,6 +221,7 @@ class _WasteHistoryPageState extends State<WasteHistoryPage> {
                   onTap: () => _openSubmission(submission),
                 ),
           ],
+          if (_nextPage != null) _buildLoadMore(),
         ],
       ),
     );
@@ -211,6 +263,38 @@ class _WasteHistoryPageState extends State<WasteHistoryPage> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLoadMore() {
+    return Column(
+      children: [
+        if (_loadMoreError != null)
+          AppCard(
+            child: Row(
+              children: [
+                Expanded(child: Text(_loadMoreError!)),
+                IconButton(
+                  key: const ValueKey('retry-waste-history-more'),
+                  tooltip: 'Coba muat halaman berikutnya',
+                  onPressed: _loadMoreHistory,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+          ),
+        if (_loadingMore)
+          const Padding(
+            padding: EdgeInsets.all(AppSpacing.md),
+            child: CircularProgressIndicator(),
+          )
+        else if (_loadMoreError == null)
+          TextButton(
+            key: const ValueKey('load-more-waste-history'),
+            onPressed: _loadMoreHistory,
+            child: const Text('Muat lebih banyak'),
+          ),
+      ],
     );
   }
 

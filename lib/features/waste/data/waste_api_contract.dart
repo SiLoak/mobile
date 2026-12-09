@@ -7,7 +7,8 @@ abstract final class WasteApiContract {
   static const submissionsPath = '/waste/submissions/';
   static const submissionHistoryPath = '/waste/submissions/history/';
 
-  // Provisional adapter path: the location feature/reference API contract was
-  // not present in this workspace. Consolidate this with its client after merge.
+  // GET response verified on the deployed service as a paginated
+  // count/next/previous/results envelope with id, name, address, coordinates,
+  // and operating_hours on each point.
   static const collectionPointsPath = '/location/api/points/';
 }
