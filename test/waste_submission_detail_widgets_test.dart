@@ -128,21 +128,30 @@ void main() {
   testWidgets('loads detail by route ID and displays pending information', (
     tester,
   ) async {
-    http.Request? request;
+    final requests = <http.Request>[];
     await _pumpDetail(
       tester,
       handler: (value) async {
-        request = value;
+        requests.add(value);
         return _success(_detailFixture());
       },
     );
     await tester.pumpAndSettle();
 
-    expect(request?.method, 'GET');
-    expect(request?.url.path, '/api/v1/waste/submissions/31/');
-    expect(request?.headers['Authorization'], 'Bearer fixture-token');
+    expect(requests, hasLength(1));
+    expect(requests.single.method, 'GET');
+    expect(requests.single.url.path, '/api/v1/waste/submissions/31/');
+    expect(requests.single.headers['Authorization'], 'Bearer fixture-token');
     expect(find.text('Setoran #31'), findsOneWidget);
     expect(find.text('Menunggu Penimbangan'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label == 'Status: Menunggu Penimbangan',
+      ),
+      findsOneWidget,
+    );
     expect(
       find.text('Bawa barang ke titik pengumpulan yang dipilih.'),
       findsNothing,
@@ -158,8 +167,12 @@ void main() {
     expect(find.text('Jam operasional: 09:00-17:00'), findsOneWidget);
     expect(find.text('Berat perkiraan'), findsNWidgets(2));
     expect(find.text('2 kg'), findsOneWidget);
+    expect(find.text('Insentif aktual'), findsNothing);
+    expect(find.text('Insentif akhir terverifikasi'), findsNothing);
+    expect(find.text('Rp 0'), findsNothing);
     await _scrollTo(tester, 'edit-submission');
     expect(find.byKey(const ValueKey('edit-submission')), findsOneWidget);
+    expect(find.byKey(const ValueKey('cancel-submission')), findsOneWidget);
     expect(find.text('Verifikasi'), findsNothing);
   });
 
@@ -193,6 +206,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(requests, 2);
     expect(find.text('Setoran #31'), findsOneWidget);
+  });
+
+  testWidgets('handles authentication, network, and malformed detail retries', (
+    tester,
+  ) async {
+    var requests = 0;
+    await _pumpDetail(
+      tester,
+      handler: (request) async {
+        requests++;
+        if (requests == 1) return http.Response('{"detail":"expired"}', 401);
+        if (requests == 2) {
+          throw http.ClientException('fixture network failure');
+        }
+        return http.Response('<html>sign in</html>', 200);
+      },
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Detail setoran gagal dimuat'), findsOneWidget);
+    expect(
+      find.text('Sesi masuk telah berakhir. Silakan masuk kembali.'),
+      findsOneWidget,
+    );
+    expect(find.text('Setoran #31'), findsNothing);
+    expect(find.byKey(const ValueKey('edit-submission')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('retry-submission-detail')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Tidak dapat terhubung ke server. Periksa koneksi internet.'),
+      findsOneWidget,
+    );
+    expect(find.text('Setoran #31'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('retry-submission-detail')));
+    await tester.pumpAndSettle();
+    expect(find.text('Format respons server tidak valid.'), findsOneWidget);
+    expect(find.text('Setoran #31'), findsNothing);
+    expect(find.byKey(const ValueKey('edit-submission')), findsNothing);
+    expect(requests, 3);
   });
 
   testWidgets('shows a dedicated not-found state', (tester) async {
@@ -269,6 +323,7 @@ void main() {
     expect(find.text('Rp 4.321'), findsOneWidget);
     expect(find.text('Donasikan'), findsOneWidget);
     expect(find.byKey(const ValueKey('edit-submission')), findsNothing);
+    expect(find.byKey(const ValueKey('cancel-submission')), findsNothing);
     expect(find.text('Verifikasi'), findsNothing);
   });
 
@@ -347,7 +402,9 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('edit-submission')), findsNothing);
+    expect(find.byKey(const ValueKey('cancel-submission')), findsNothing);
     expect(find.text('Batalkan'), findsNothing);
+    expect(find.text('Insentif akhir terverifikasi'), findsNothing);
   });
 
   testWidgets('unknown status is informational and has no edit controls', (
@@ -366,6 +423,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('edit-submission')), findsNothing);
+    expect(find.byKey(const ValueKey('cancel-submission')), findsNothing);
   });
 
   testWidgets('pending edit action navigates to existing edit route', (
@@ -381,6 +439,210 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('edit-submission')));
     await tester.pumpAndSettle();
     expect(find.text('Edit 31'), findsOneWidget);
+  });
+
+  testWidgets('refreshes authoritative status and verified values', (
+    tester,
+  ) async {
+    var requests = 0;
+    await _pumpDetail(
+      tester,
+      handler: (request) async {
+        requests++;
+        return _success(
+          _detailFixture(
+            status: requests == 1 ? 'pending' : 'verified',
+            actualWeight: requests == 1 ? null : 1.5,
+            finalIncentive: requests == 1 ? null : 2750,
+          ),
+        );
+      },
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Menunggu Penimbangan'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 500));
+    await tester.pumpAndSettle();
+
+    expect(requests, 2);
+    expect(find.text('Terverifikasi'), findsOneWidget);
+    expect(find.text('1.5 kg'), findsOneWidget);
+    await _scrollTo(tester, 'submission-summary');
+    expect(find.text('Insentif akhir terverifikasi'), findsOneWidget);
+    expect(find.text('Rp 2.750'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -1000));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('edit-submission')), findsNothing);
+    expect(find.byKey(const ValueKey('cancel-submission')), findsNothing);
+  });
+
+  testWidgets('retains existing detail when refresh fails and can recover', (
+    tester,
+  ) async {
+    var requests = 0;
+    await _pumpDetail(
+      tester,
+      handler: (request) async {
+        requests++;
+        if (requests == 2) return http.Response('', 503);
+        return _success(_detailFixture(estimatedWeight: requests == 3 ? 5 : 2));
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2 kg'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(requests, 2);
+    expect(find.text('2 kg'), findsOneWidget);
+    expect(
+      find.textContaining('Pembaruan gagal: Server sedang bermasalah.'),
+      findsOneWidget,
+    );
+    expect(find.text('Pengajuan tidak ditemukan'), findsNothing);
+
+    await tester.tap(find.byTooltip('Coba muat ulang'));
+    await tester.pumpAndSettle();
+    expect(requests, 3);
+    expect(find.text('5 kg'), findsOneWidget);
+    expect(find.textContaining('Pembaruan gagal:'), findsNothing);
+  });
+
+  testWidgets('reloads details after returning from edit route', (
+    tester,
+  ) async {
+    var requests = 0;
+    await _pumpDetail(
+      tester,
+      handler: (request) async {
+        requests++;
+        return _success(_detailFixture(estimatedWeight: requests == 1 ? 2 : 5));
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+    await _scrollTo(tester, 'edit-submission');
+    await tester.tap(find.byKey(const ValueKey('edit-submission')));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit 31'), findsOneWidget);
+
+    await tester.tap(find.text('Edit 31'));
+    await tester.pumpAndSettle();
+
+    expect(requests, 2);
+    await tester.drag(find.byType(ListView), const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    expect(find.text('Setoran #31'), findsOneWidget);
+    await _scrollTo(tester, 'submission-summary');
+    expect(find.text('5 kg'), findsOneWidget);
+  });
+
+  testWidgets('does not update detail state after disposal during loading', (
+    tester,
+  ) async {
+    final response = Completer<http.Response>();
+    await _pumpDetail(tester, handler: (request) => response.future);
+    await tester.pump();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    response.complete(_success(_detailFixture()));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('does not update detail state after disposal during refresh', (
+    tester,
+  ) async {
+    final refreshResponse = Completer<http.Response>();
+    var requests = 0;
+    await _pumpDetail(
+      tester,
+      handler: (request) async {
+        requests++;
+        if (requests == 1) return _success(_detailFixture());
+        return refreshResponse.future;
+      },
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, 500));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(requests, 2);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    refreshResponse.complete(_success(_detailFixture(status: 'verified')));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('renders long multi-item verified details on a narrow viewport', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const longTypeName =
+        'Kardus dan kemasan kertas tebal yang telah dipilah secara terperinci';
+    const longPointName =
+        'Titik Pengumpulan Sampah Terpilah Kecamatan Pasar Minggu Jakarta Selatan';
+    await _pumpDetail(
+      tester,
+      handler: (request) async => _success({
+        'id': '31',
+        'status': 'verified',
+        'incentive_allocation': 'donation',
+        'estimated_weight': '4.00',
+        'actual_weight': '3.40',
+        'estimated_reward': '20000.00',
+        'actual_reward': '17000.00',
+        'collection_point': {'id': '8', 'name': longPointName},
+        'items': [
+          {
+            'waste_type': {'id': '3', 'name': longTypeName},
+            'estimated_weight': '2.00',
+            'actual_weight': '1.80',
+            'estimated_subtotal': '10000.00',
+            'actual_subtotal': '9000.00',
+          },
+          {
+            'waste_type': {'id': '4', 'name': 'Kaca'},
+            'estimated_weight': '1.50',
+            'actual_weight': '1.20',
+            'estimated_subtotal': '7500.00',
+            'actual_subtotal': '6000.00',
+          },
+          {
+            'waste_type': {'id': '5', 'name': 'Logam'},
+            'estimated_weight': '0.50',
+            'actual_weight': '0.40',
+            'estimated_subtotal': '2500.00',
+            'actual_subtotal': '2000.00',
+          },
+        ],
+      }),
+    );
+    await tester.pumpAndSettle();
+
+    await _scrollTo(tester, 'submission-collection-point');
+    expect(find.text(longPointName), findsOneWidget);
+    await _scrollTo(tester, 'submission-items');
+    expect(find.text(longTypeName), findsOneWidget);
+    expect(find.text('Kaca'), findsOneWidget);
+    expect(find.text('Logam'), findsOneWidget);
+    expect(find.text('Berat aktual'), findsNWidgets(3));
+    await _scrollTo(tester, 'submission-summary');
+    expect(find.text('4 kg'), findsOneWidget);
+    expect(find.text('3.4 kg'), findsOneWidget);
+    expect(find.text('Rp 20.000'), findsOneWidget);
+    expect(find.text('Rp 17.000'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'Status penyaluran saldo atau donasi tidak dikonfirmasi',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
