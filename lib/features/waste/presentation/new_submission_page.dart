@@ -27,6 +27,7 @@ class NewSubmissionPage extends StatefulWidget {
     this.submitLabel = 'Ajukan Setoran',
     this.confirmDiscardChanges = false,
     this.submissionEnabled = true,
+    this.returnSubmissionIdOnSuccess = false,
   });
 
   final WasteApiClient? apiClient;
@@ -37,6 +38,7 @@ class NewSubmissionPage extends StatefulWidget {
   final String submitLabel;
   final bool confirmDiscardChanges;
   final bool submissionEnabled;
+  final bool returnSubmissionIdOnSuccess;
 
   @override
   State<NewSubmissionPage> createState() => _NewSubmissionPageState();
@@ -312,6 +314,10 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
       final submission = await _apiClient.createSubmission(_draft);
       if (!mounted) return;
       final id = submission?.id.trim();
+      if (widget.returnSubmissionIdOnSuccess) {
+        context.pop(id?.isNotEmpty == true ? id : '');
+        return;
+      }
       if (id != null && id.isNotEmpty) {
         context.go('/waste/${Uri.encodeComponent(id)}');
         return;
