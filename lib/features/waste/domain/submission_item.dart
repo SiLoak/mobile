@@ -6,12 +6,16 @@ class SubmissionItem {
     required this.estimatedWeightKg,
     this.wasteType,
     this.actualWeightKg,
+    this.reportedEstimatedIncentive,
+    this.reportedActualIncentive,
   });
 
   final String wasteTypeId;
   final WasteType? wasteType;
   final double estimatedWeightKg;
   final double? actualWeightKg;
+  final double? reportedEstimatedIncentive;
+  final double? reportedActualIncentive;
 
   double get estimatedValue => estimatedWeightKg * (wasteType?.pricePerKg ?? 0);
 
@@ -53,6 +57,16 @@ class SubmissionItem {
         json['actual_weight'] ??
             json['actual_weight_kg'] ??
             json['berat_aktual'],
+      ),
+      reportedEstimatedIncentive: _toDouble(
+        json['estimated_incentive'] ??
+            json['estimated_incentive_amount'] ??
+            json['incentive_estimate'],
+      ),
+      reportedActualIncentive: _toDouble(
+        json['actual_incentive'] ??
+            json['final_incentive'] ??
+            json['incentive_amount'],
       ),
     );
   }

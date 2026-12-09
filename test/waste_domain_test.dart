@@ -129,4 +129,40 @@ void main() {
     expect(canceled.canBeEdited, isFalse);
     expect(canceled.canBeCanceled, isFalse);
   });
+
+  test('unknown submission status never enables pending actions', () {
+    final submission = Submission.fromJson({
+      'id': 7,
+      'status': 'awaiting_review',
+      'items': [],
+    });
+
+    expect(submission.status, SubmissionStatus.unknown);
+    expect(submission.canBeEdited, isFalse);
+    expect(submission.canBeCanceled, isFalse);
+  });
+
+  test('maps authoritative submission totals when supplied', () {
+    final submission = Submission.fromJson({
+      'id': 8,
+      'status': 'verified',
+      'total_estimated_weight': '7.5',
+      'total_actual_weight': '6.25',
+      'estimated_incentive_total': '12000',
+      'final_incentive': '10500',
+      'items': [
+        {
+          'waste_type': {'id': 1, 'name': 'Plastik', 'price_per_kg': 3000},
+          'estimated_weight': 2,
+          'actual_weight': 1.5,
+        },
+      ],
+    });
+
+    expect(submission.estimatedWeightKg, 7.5);
+    expect(submission.actualWeightKg, 6.25);
+    expect(submission.estimatedIncentiveAmount, 12000);
+    expect(submission.finalIncentiveAmount, 10500);
+    expect(submission.hasActualWeight, isTrue);
+  });
 }

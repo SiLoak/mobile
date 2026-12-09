@@ -1,7 +1,8 @@
 enum SubmissionStatus {
   pending,
   verified,
-  canceled;
+  canceled,
+  unknown;
 
   factory SubmissionStatus.parse(Object? value) {
     final normalized = value?.toString().trim().toLowerCase().replaceAll(
@@ -22,8 +23,9 @@ enum SubmissionStatus {
       case 'pending':
       case 'waiting':
       case 'menunggu':
-      default:
         return SubmissionStatus.pending;
+      default:
+        return SubmissionStatus.unknown;
     }
   }
 
@@ -37,6 +39,8 @@ enum SubmissionStatus {
         return 'Terverifikasi';
       case SubmissionStatus.canceled:
         return 'Dibatalkan';
+      case SubmissionStatus.unknown:
+        return 'Status belum dikenal';
     }
   }
 
@@ -48,6 +52,8 @@ enum SubmissionStatus {
         return 'verified';
       case SubmissionStatus.canceled:
         return 'canceled';
+      case SubmissionStatus.unknown:
+        return 'unknown';
     }
   }
 }

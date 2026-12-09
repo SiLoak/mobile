@@ -1,7 +1,8 @@
 abstract final class WasteApiContract {
   // Paths are documented relative to kBaseUri. Their deployed prefixes and
-  // response schemas have not been verified. Draft request keys currently
-  // follow SubmissionDraft.toJson(); confirm them with the backend before use.
+  // response schemas (including optional total incentive/weight fields) have
+  // not been verified. Draft keys follow SubmissionDraft.toJson(); confirm
+  // mappings with the backend before use.
   static const wasteTypesPath = '/waste/types/';
   static const submissionsPath = '/waste/submissions/';
   static const submissionHistoryPath = '/waste/submissions/history/';

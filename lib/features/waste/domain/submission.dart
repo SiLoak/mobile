@@ -13,6 +13,10 @@ class Submission {
     this.collectionPointId,
     this.createdAt,
     this.updatedAt,
+    this.reportedEstimatedWeightKg,
+    this.reportedActualWeightKg,
+    this.estimatedIncentiveAmount,
+    this.finalIncentiveAmount,
   });
 
   final String id;
@@ -23,16 +27,23 @@ class Submission {
   final List<SubmissionItem> items;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+  final double? reportedEstimatedWeightKg;
+  final double? reportedActualWeightKg;
+  final double? estimatedIncentiveAmount;
+  final double? finalIncentiveAmount;
 
   double get estimatedWeightKg =>
+      reportedEstimatedWeightKg ??
       items.fold(0, (total, item) => total + item.estimatedWeightKg);
 
   double get actualWeightKg =>
+      reportedActualWeightKg ??
       items.fold(0, (total, item) => total + (item.actualWeightKg ?? 0));
 
   bool get hasActualWeight =>
       status == SubmissionStatus.verified &&
-      items.any((item) => item.actualWeightKg != null);
+      (reportedActualWeightKg != null ||
+          items.any((item) => item.actualWeightKg != null));
 
   double get estimatedIncentiveValue =>
       items.fold(0, (total, item) => total + item.estimatedValue);
@@ -92,6 +103,27 @@ class Submission {
       items: items,
       createdAt: _toDateTime(json['created_at'] ?? json['created']),
       updatedAt: _toDateTime(json['updated_at'] ?? json['updated']),
+      reportedEstimatedWeightKg: _toDouble(
+        json['total_estimated_weight'] ??
+            json['estimated_total_weight'] ??
+            json['estimated_weight_total'],
+      ),
+      reportedActualWeightKg: _toDouble(
+        json['total_actual_weight'] ??
+            json['actual_total_weight'] ??
+            json['actual_weight_total'],
+      ),
+      estimatedIncentiveAmount: _toDouble(
+        json['estimated_incentive_total'] ??
+            json['estimated_incentive'] ??
+            json['incentive_estimate'],
+      ),
+      finalIncentiveAmount: _toDouble(
+        json['final_incentive'] ??
+            json['final_incentive_amount'] ??
+            json['actual_incentive'] ??
+            json['incentive_amount'],
+      ),
     );
   }
 }
@@ -101,4 +133,10 @@ DateTime? _toDateTime(Object? value) {
     return DateTime.tryParse(value);
   }
   return null;
+}
+
+double? _toDouble(Object? value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  return double.tryParse(value.toString());
 }
