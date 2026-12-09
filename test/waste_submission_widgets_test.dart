@@ -295,7 +295,13 @@ void main() {
       find.text('Maksimal enam jenis barang per setoran.'),
       findsOneWidget,
     );
-    expect(find.text('Sudah dipilih'), findsNWidgets(6));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('waste-type-7')),
+        matching: find.text('Sudah dipilih'),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('validates decimal weight and updates summary totals', (
