@@ -137,10 +137,20 @@ class LocationApiClient {
       ? value.toInt().toString()
       : value.toString();
 
+  /// GETs [uri], trying once more when the first attempt times out: the
+  /// server can be slow to answer the first request after it has been idle.
+  Future<http.Response> _send(Uri uri) async {
+    try {
+      return await _client.get(uri, headers: _headers).timeout(timeout);
+    } on TimeoutException {
+      return _client.get(uri, headers: _headers).timeout(timeout);
+    }
+  }
+
   Future<Object?> _get(Uri uri, String fallback, {String? notFound}) async {
     final http.Response response;
     try {
-      response = await _client.get(uri, headers: _headers).timeout(timeout);
+      response = await _send(uri);
     } on TimeoutException {
       throw const LocationApiException(
         'Server tidak merespons. Periksa koneksi lalu coba lagi.',

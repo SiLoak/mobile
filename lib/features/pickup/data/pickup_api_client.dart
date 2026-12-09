@@ -82,6 +82,8 @@ class PickupApiClient {
     required String timeSlot,
     required String incentiveAllocation,
     required Map<int, double> items,
+    double? latitude,
+    double? longitude,
   }) async {
     final token = await _requireToken();
     final date = '${scheduledDate.year.toString().padLeft(4, '0')}-'
@@ -93,6 +95,10 @@ class PickupApiClient {
         body: jsonEncode(<String, dynamic>{
           'pickup_address': pickupAddress,
           'address_detail': addressDetail,
+          if (latitude != null && longitude != null) ...{
+            'latitude': latitude.toStringAsFixed(6),
+            'longitude': longitude.toStringAsFixed(6),
+          },
           'contact_phone': contactPhone,
           'scheduled_date': date,
           'time_slot': timeSlot,

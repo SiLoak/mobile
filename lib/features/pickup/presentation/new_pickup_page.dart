@@ -8,6 +8,8 @@ import 'package:siloak_mobile/core/widgets/feature_placeholder.dart';
 import 'package:siloak_mobile/core/widgets/page_body.dart';
 import 'package:siloak_mobile/features/pickup/data/pickup_api_client.dart';
 import 'package:siloak_mobile/features/pickup/domain/pickup_detail.dart';
+import 'package:siloak_mobile/features/location/domain/service_category.dart';
+import 'package:siloak_mobile/features/location/presentation/address_picker.dart';
 import 'package:siloak_mobile/features/pickup/presentation/pickup_ui.dart';
 
 final RegExp _phonePattern = RegExp(r'^\+?\d{9,15}$');
@@ -52,6 +54,19 @@ class _NewPickupPageState extends State<NewPickupPage> {
 
   bool _submitting = false;
   String? _submitError;
+
+  /// Set when the address comes from the location module's picker; cleared
+  /// once the user edits the address by hand.
+  PickedLocation? _pickedLocation;
+
+  Future<void> _pickAddress() async {
+    final picked = await pickLocation(context, initial: _pickedLocation);
+    if (picked == null || !mounted) return;
+    setState(() {
+      _pickedLocation = picked;
+      _addressController.text = picked.label;
+    });
+  }
 
   late final PickupApiClient _api = widget.api ?? PickupApiClient();
 
@@ -176,6 +191,8 @@ class _NewPickupPageState extends State<NewPickupPage> {
         timeSlot: _timeSlot!,
         incentiveAllocation: _allocation!,
         items: items,
+        latitude: _pickedLocation?.latitude,
+        longitude: _pickedLocation?.longitude,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -254,7 +271,31 @@ class _NewPickupPageState extends State<NewPickupPage> {
                     validator: (value) => (value ?? '').trim().length < 5
                       ? 'Alamat minimal 5 karakter.'
                       : null,
+                    onChanged: (value) {
+                      if (_pickedLocation != null &&
+                          value != _pickedLocation!.label) {
+                        setState(() => _pickedLocation = null);
+                      }
+                    },
                   ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const Key('pickup-pick-location'),
+                      onPressed: _submitting ? null : _pickAddress,
+                      icon: const Icon(Icons.my_location),
+                      label: const Text('Pilih dari peta atau GPS'),
+                    ),
+                  ),
+                  if (_pickedLocation != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Titik: ${formatCoordinates(_pickedLocation!.latitude, _pickedLocation!.longitude)}',
+                        key: const Key('pickup-picked-coordinates'),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                   const SizedBox(height: AppSpacing.sm),
                   TextFormField(
                     controller: _detailController,

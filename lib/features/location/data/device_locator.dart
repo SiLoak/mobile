@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:siloak_mobile/features/location/domain/collection_point.dart';
 
@@ -44,18 +45,49 @@ class GeolocatorDeviceLocator implements DeviceLocator {
       );
     }
 
+    Position? position;
     try {
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 15),
-        ),
+      position = await Geolocator.getCurrentPosition(
+        locationSettings: _settings(),
       );
-      return GeoPoint(latitude: position.latitude, longitude: position.longitude);
     } catch (_) {
+      // Fall back to the last known position below.
+    }
+    position ??= await _lastKnownPosition();
+    if (position == null) {
       throw const DeviceLocationException(
         'Lokasi Anda tidak dapat ditentukan. Coba lagi di tempat terbuka.',
       );
+    }
+    return GeoPoint(latitude: position.latitude, longitude: position.longitude);
+  }
+
+  /// On Android, read GPS and network providers through the platform
+  /// LocationManager. Google's fused provider asks the user to turn on
+  /// "Location Accuracy" and fails when they decline.
+  static LocationSettings _settings() {
+    const timeLimit = Duration(seconds: 15);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: timeLimit,
+        forceLocationManager: true,
+      );
+    }
+    return const LocationSettings(
+      accuracy: LocationAccuracy.high,
+      timeLimit: timeLimit,
+    );
+  }
+
+  static Future<Position?> _lastKnownPosition() async {
+    if (kIsWeb) return null;
+    try {
+      return await Geolocator.getLastKnownPosition(
+        forceAndroidLocationManager: true,
+      );
+    } catch (_) {
+      return null;
     }
   }
 }

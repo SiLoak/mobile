@@ -64,6 +64,25 @@ void main() {
   });
 
   group('LocationApiClient', () {
+    test('retries once when the server is slow to answer', () async {
+      var calls = 0;
+      final client = LocationApiClient(
+        baseUri: _baseUri,
+        timeout: const Duration(milliseconds: 50),
+        client: MockClient((request) async {
+          calls++;
+          if (calls == 1) {
+            await Future<void>.delayed(const Duration(milliseconds: 200));
+          }
+          return http.Response(jsonEncode(_listBody()), 200);
+        }),
+      );
+
+      final response = await client.fetchPoints();
+      expect(calls, 2);
+      expect(response.results.single.id, 1);
+    });
+
     test('gives up after the timeout with a readable message', () async {
       final client = LocationApiClient(
         baseUri: _baseUri,
