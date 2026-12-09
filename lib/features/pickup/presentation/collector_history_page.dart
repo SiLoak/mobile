@@ -110,42 +110,44 @@ class _CollectorHistoryPageState extends State<CollectorHistoryPage> {
               child: const Text('Kembali ke antrean'),
             ),
           ),
-          _buildBody(),
+          ..._buildBody(),
         ],
       ),
     );
   }
 
-  Widget _buildBody() {
+  List<Widget> _buildBody() {
     if (_loading) {
-      return const AppCard(child: PickupLoadingRow(text: 'Memuat riwayat…'));
+      return const [
+        AppCard(child: PickupLoadingRow(text: 'Memuat riwayat…')),
+      ];
     }
     if (_error) {
-      return AppCard(
-        child: PickupErrorRow(
-          text: 'Gagal memuat riwayat.',
-          detail: _errorDetail,
-          onRetry: _load,
+      return [
+        AppCard(
+          child: PickupErrorRow(
+            text: 'Gagal memuat riwayat.',
+            detail: _errorDetail,
+            onRetry: _load,
+          ),
         ),
-      );
+      ];
     }
     if (_pickups.isEmpty) {
-      return const AppCard(
-        child: EmptyState(
-          icon: Icons.history_rounded,
-          title: 'Belum ada tugas pickup',
-          message: 'Pickup yang kamu ambil akan muncul di sini.',
+      return const [
+        AppCard(
+          child: EmptyState(
+            icon: Icons.history_rounded,
+            title: 'Belum ada tugas pickup',
+            message: 'Pickup yang kamu ambil akan muncul di sini.',
+          ),
         ),
-      );
+      ];
     }
-    return Column(
-      children: [
-        for (final p in _pickups) ...[
-          _HistoryTile(pickup: p, onTap: () => _openDetail(p.id)),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-      ],
-    );
+    return [
+      for (final p in _pickups)
+        _HistoryTile(pickup: p, onTap: () => _openDetail(p.id)),
+    ];
   }
 }
 
