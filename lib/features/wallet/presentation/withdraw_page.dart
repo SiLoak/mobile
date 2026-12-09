@@ -235,30 +235,63 @@ class _WithdrawPageState extends State<WithdrawPage> {
               ],
             ),
             const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _currentFeeMap.entries.map((entry) {
-                final isSelected = _destinationName == entry.key;
-                final feeText = entry.value == 0
-                    ? 'Gratis'
-                    : WalletFormatters.rupiah(entry.value);
-                return ChoiceChip(
-                  label: Text('${entry.key} ($feeText)'),
-                  selected: isSelected,
-                  onSelected: (_) =>
-                      setState(() => _destinationName = entry.key),
-                  selectedColor: AppColors.container,
-                  labelStyle: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected ? AppColors.navy : AppColors.textBody,
+            Text(
+              _destinationType == 'bank'
+                  ? 'Rekening Tujuan'
+                  : 'E-wallet Tujuan',
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.navy,
+              ),
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              initialValue: _currentFeeMap.containsKey(_destinationName)
+                  ? _destinationName
+                  : _currentFeeMap.keys.first,
+              isExpanded: true,
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(
+                    color: AppColors.blue,
+                    width: 1.5,
                   ),
-                  side: BorderSide(
-                    color: isSelected ? AppColors.blue : AppColors.border,
-                  ),
-                );
-              }).toList(),
+                ),
+              ),
+              items: _currentFeeMap.keys
+                  .map(
+                    (name) => DropdownMenuItem<String>(
+                      value: name,
+                      child: Text(
+                        name,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: AppColors.textBody,
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _destinationName = value);
+              },
             ),
             const SizedBox(height: 18),
             TextFormField(
