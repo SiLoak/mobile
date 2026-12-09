@@ -19,11 +19,11 @@ Map<String, dynamic> _submissionFixture({
 }) => {
   'id': '31',
   'status': status,
-  'incentive_preference': 'wallet',
+  'incentive_allocation': 'wallet',
   'collection_point': {'id': '20', 'name': 'Titik Uji'},
   'items': [
     {
-      'waste_type': {'id': '1', 'name': 'Kertas', 'price_per_kg': 2500},
+      'waste_type': {'id': '1', 'name': 'Kertas', 'rate_per_kg': 2500},
       'estimated_weight': weight,
     },
   ],
@@ -45,7 +45,7 @@ Future<void> _pumpEditPage(
   });
   final client = WasteApiClient(
     client: MockClient(handler),
-    baseUri: Uri.parse('https://test.invalid/api'),
+    baseUri: Uri.parse('https://test.invalid'),
     store: const AuthSessionStore(),
   );
   addTearDown(client.close);
@@ -118,10 +118,10 @@ Future<void> _scrollUpTo(WidgetTester tester, String key) async {
 }
 
 Future<http.Response> _fixtureResponse(http.Request request) async {
-  if (request.url.path == '/api${WasteApiContract.submissionsPath}31/') {
+  if (request.url.path == '${WasteApiContract.submissionsPath}31/') {
     return http.Response(jsonEncode(_submissionFixture()), 200);
   }
-  if (request.url.path == '/api${WasteApiContract.wasteTypesPath}') {
+  if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
     return http.Response(
       jsonEncode({
         'results': [
@@ -129,14 +129,14 @@ Future<http.Response> _fixtureResponse(http.Request request) async {
             'id': '1',
             'name': 'Kertas',
             'category': 'Daur ulang',
-            'price_per_kg': 2500,
+            'rate_per_kg': 2500,
           },
         ],
       }),
       200,
     );
   }
-  if (request.url.path == '/api${WasteApiContract.collectionPointsPath}') {
+  if (request.url.path == '${WasteApiContract.collectionPointsPath}') {
     return http.Response(
       jsonEncode({
         'results': [_pointFixture()],
@@ -181,13 +181,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(patchRequest?.method, 'PATCH');
-    expect(patchRequest?.url.path, '/api/waste/submissions/31/');
+    expect(patchRequest?.url.path, '/api/v1/waste/submissions/31/');
     expect(jsonDecode(patchRequest!.body), {
       'items': [
         {'waste_type': '1', 'estimated_weight': 4.25},
       ],
       'collection_point': '20',
-      'incentive_preference': 'wallet',
+      'incentive_allocation': 'wallet',
     });
     expect(find.text('Buka edit'), findsOneWidget);
   });
@@ -198,7 +198,7 @@ void main() {
     await _pumpEditPage(
       tester,
       handler: (request) async {
-        if (request.url.path == '/api/waste/submissions/31/') {
+        if (request.url.path == '/api/v1/waste/submissions/31/') {
           submissionReads++;
           return http.Response(
             jsonEncode(

@@ -14,7 +14,7 @@ import 'package:siloak_mobile/features/waste/domain/submission_draft.dart';
 import 'package:siloak_mobile/features/waste/domain/submission_item.dart';
 import 'package:siloak_mobile/features/waste/domain/submission_status.dart';
 
-const _fixtureBaseUri = 'https://test.invalid/api';
+const _fixtureBaseUri = 'https://test.invalid';
 // Responses below are test fixtures only, not verified backend contracts.
 
 Map<String, dynamic> _submissionFixture({
@@ -23,11 +23,11 @@ Map<String, dynamic> _submissionFixture({
 }) => {
   'id': id,
   'status': status,
-  'incentive_preference': 'wallet',
+  'incentive_allocation': 'wallet',
   'collection_point': {'id': '4', 'name': 'Titik Uji'},
   'items': [
     {
-      'waste_type': {'id': '2', 'name': 'Kardus', 'price_per_kg': 1200},
+      'waste_type': {'id': '2', 'name': 'Kardus', 'rate_per_kg': 1200},
       'estimated_weight': 3.5,
       if (status == 'verified') 'actual_weight': 3.1,
     },
@@ -80,14 +80,14 @@ void main() {
         'next': null,
         'previous': null,
         'results': [
-          {'id': 2, 'name': 'Kardus', 'price_per_kg': '1200'},
+          {'id': 2, 'name': 'Kardus', 'rate_per_kg': '1200'},
         ],
       });
     });
 
     final page = await client.getWasteTypes(page: 1);
     expect(captured?.method, 'GET');
-    expect(captured?.url.toString(), '$_fixtureBaseUri/waste/types/?page=1');
+    expect(captured?.url.toString(), '$_fixtureBaseUri/api/v1/waste/types/?page=1');
     expect(captured?.headers['Authorization'], 'Bearer fixture-test-token');
     expect(captured?.headers['Accept'], 'application/json');
     expect(page.results.single.name, 'Kardus');
@@ -104,7 +104,7 @@ void main() {
 
     final type = await client.getWasteType('2');
     expect(captured?.method, 'GET');
-    expect(captured?.url.path, '/api/waste/types/2/');
+    expect(captured?.url.path, '/api/v1/waste/types/2/');
     expect(type.id, '2');
   });
 
@@ -131,14 +131,14 @@ void main() {
       captured = request;
       return fixtureResponse({
         'count': 8,
-        'next': 'https://test.invalid/api/waste/submissions/?page=2',
+        'next': 'https://test.invalid/api/v1/waste/submissions/?page=2',
         'previous': null,
         'results': [_submissionFixture()],
       });
     });
 
     final page = await client.getSubmissions();
-    expect(captured?.url.path, '/api/waste/submissions/');
+    expect(captured?.url.path, '/api/v1/waste/submissions/');
     expect(page.results.single, isA<Submission>());
     expect(page.results.single.id, '18');
     expect(page.count, 8);
@@ -154,7 +154,7 @@ void main() {
 
     final submission = await client.getSubmission('id with space');
     expect(captured?.method, 'GET');
-    expect(captured?.url.path, '/api/waste/submissions/id%20with%20space/');
+    expect(captured?.url.path, '/api/v1/waste/submissions/id%20with%20space/');
     expect(submission.id, 'id with space');
   });
 
@@ -167,7 +167,7 @@ void main() {
 
     final result = await client.createSubmission(_draft());
     expect(captured?.method, 'POST');
-    expect(captured?.url.path, '/api/waste/submissions/');
+    expect(captured?.url.path, '/api/v1/waste/submissions/');
     expect(captured?.headers['Authorization'], 'Bearer fixture-test-token');
     expect(captured?.headers['Content-Type'], 'application/json');
     expect(jsonDecode(captured!.body), {
@@ -176,7 +176,7 @@ void main() {
         {'waste_type': '5', 'estimated_weight': 1.25},
       ],
       'collection_point': '4',
-      'incentive_preference': 'donation',
+      'incentive_allocation': 'donation',
     });
     expect(result?.id, '18');
   });
@@ -196,7 +196,7 @@ void main() {
 
     await client.updateSubmission('18', _draft());
     expect(captured?.method, 'PATCH');
-    expect(captured?.url.path, '/api/waste/submissions/18/');
+    expect(captured?.url.path, '/api/v1/waste/submissions/18/');
     expect(jsonDecode(captured!.body), _draft().toJson());
   });
 
@@ -209,7 +209,7 @@ void main() {
 
     await client.cancelSubmission('18');
     expect(captured?.method, 'DELETE');
-    expect(captured?.url.path, '/api/waste/submissions/18/');
+    expect(captured?.url.path, '/api/v1/waste/submissions/18/');
     expect(captured?.headers['Authorization'], 'Bearer fixture-test-token');
   });
 
@@ -223,7 +223,7 @@ void main() {
     });
 
     final page = await client.getSubmissionHistory();
-    expect(captured?.url.path, '/api/waste/submissions/history/');
+    expect(captured?.url.path, '/api/v1/waste/submissions/history/');
     expect(page.results.single.status, SubmissionStatus.verified);
   });
 
@@ -245,7 +245,7 @@ void main() {
     }, collectionPointsPath: '/test-fixture/collection-points/');
 
     final points = await client.getCollectionPoints();
-    expect(captured?.url.path, '/api/test-fixture/collection-points/');
+    expect(captured?.url.path, '/test-fixture/collection-points/');
     expect(points.results.single, isA<CollectionPoint>());
     expect(points.results.single.latitude, -6.2);
   });
@@ -267,7 +267,7 @@ void main() {
     });
 
     final page = await client.getCollectionPoints();
-    expect(captured?.url.path, '/api/location/api/points/');
+    expect(captured?.url.path, '/location/api/points/');
     expect(page.results.single.name, 'Titik Uji');
   });
 

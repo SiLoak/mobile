@@ -21,7 +21,7 @@ List<Map<String, dynamic>> _wasteTypeFixtures({int count = 2}) => List.generate(
     'name': 'Barang ${index + 1}',
     'category': index.isEven ? 'Daur ulang' : 'Organik',
     'description': 'Deskripsi barang ${index + 1}',
-    'price_per_kg': 4000 + index * 1000,
+    'rate_per_kg': 4000 + index * 1000,
   },
 );
 
@@ -37,11 +37,11 @@ Map<String, dynamic> _pointFixture() => {
 Map<String, dynamic> _createdSubmissionFixture({String? id = '55'}) => {
   'id': ?id,
   'status': 'pending',
-  'incentive_preference': 'wallet',
+  'incentive_allocation': 'wallet',
   'collection_point': {'id': '20', 'name': 'Titik Uji'},
   'items': [
     {
-      'waste_type': {'id': '1', 'name': 'Barang 1', 'price_per_kg': 4000},
+      'waste_type': {'id': '1', 'name': 'Barang 1', 'rate_per_kg': 4000},
       'estimated_weight': 2.5,
     },
   ],
@@ -57,7 +57,7 @@ Future<void> _pumpSubmissionPage(
   });
   final client = WasteApiClient(
     client: MockClient(handler),
-    baseUri: Uri.parse('https://test.invalid/api'),
+    baseUri: Uri.parse('https://test.invalid'),
     store: const AuthSessionStore(),
   );
   addTearDown(client.close);
@@ -97,10 +97,10 @@ Future<void> _pumpSubmissionPage(
 }
 
 Future<http.Response> _fixtureHandler(http.Request request) async {
-  if (request.url.path == '/api${WasteApiContract.wasteTypesPath}') {
+  if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
     return http.Response(jsonEncode({'results': _wasteTypeFixtures()}), 200);
   }
-  if (request.url.path == '/api${WasteApiContract.collectionPointsPath}') {
+  if (request.url.path == '${WasteApiContract.collectionPointsPath}') {
     return http.Response(
       jsonEncode({
         'results': [_pointFixture()],
@@ -157,7 +157,7 @@ void main() {
     await _pumpSubmissionPage(
       tester,
       handler: (request) async {
-        if (request.url.path == '/api${WasteApiContract.wasteTypesPath}') {
+        if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
           return catalogResponse.future;
         }
         return _fixtureHandler(request);
@@ -182,11 +182,11 @@ void main() {
     await _pumpSubmissionPage(
       tester,
       handler: (request) async {
-        if (request.url.path == '/api${WasteApiContract.wasteTypesPath}') {
+        if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
           return http.Response('[]', 200);
         }
         if (request.url.path ==
-            '/api${WasteApiContract.collectionPointsPath}') {
+            '${WasteApiContract.collectionPointsPath}') {
           return http.Response('[]', 200);
         }
         return _fixtureHandler(request);
@@ -211,7 +211,7 @@ void main() {
     await _pumpSubmissionPage(
       tester,
       handler: (request) async {
-        if (request.url.path == '/api${WasteApiContract.wasteTypesPath}') {
+        if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
           catalogRequests++;
           if (catalogRequests == 1) {
             return http.Response('{"detail":"Gagal memuat katalog."}', 500);
@@ -237,7 +237,7 @@ void main() {
       tester,
       handler: (request) async {
         if (request.url.path ==
-            '/api${WasteApiContract.collectionPointsPath}') {
+            '${WasteApiContract.collectionPointsPath}') {
           pointRequests++;
           if (pointRequests == 1) {
             return http.Response('{"detail":"Gagal memuat titik."}', 500);
@@ -263,7 +263,7 @@ void main() {
     await _pumpSubmissionPage(
       tester,
       handler: (request) async {
-        if (request.url.path == '/api${WasteApiContract.wasteTypesPath}') {
+        if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
           return http.Response(
             jsonEncode({'results': _wasteTypeFixtures(count: 7)}),
             200,

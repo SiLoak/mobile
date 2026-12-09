@@ -24,7 +24,7 @@ Map<String, dynamic> _submissionFixture(
   'id': id,
   'status': status,
   'created_at': createdAt,
-  'incentive_preference': 'wallet',
+  'incentive_allocation': 'wallet',
   'collection_point': {'id': '20', 'name': 'Titik Uji'},
   'items': [
     {
@@ -51,7 +51,7 @@ Future<void> _pumpWasteRoute(
   });
   final client = WasteApiClient(
     client: MockClient(handler),
-    baseUri: Uri.parse('https://test.invalid/api'),
+    baseUri: Uri.parse('https://test.invalid'),
     store: const AuthSessionStore(),
   );
   addTearDown(client.close);
@@ -143,7 +143,7 @@ void main() {
       await _pumpWasteRoute(
         tester,
         handler: (request) async {
-          if (request.url.path == '/api${WasteApiContract.submissionsPath}') {
+          if (request.url.path == '${WasteApiContract.submissionsPath}') {
             listRequests++;
             return _pageResponse(_submissionFixtures());
           }
@@ -179,7 +179,7 @@ void main() {
     await _pumpWasteRoute(
       tester,
       handler: (request) async {
-        if (request.url.path == '/api${WasteApiContract.submissionsPath}' &&
+        if (request.url.path == '${WasteApiContract.submissionsPath}' &&
             request.method == 'GET') {
           listRequests++;
           return _pageResponse(
@@ -188,13 +188,13 @@ void main() {
                 : [_submissionFixture('15', 'pending', '2026-12-09T10:00:00Z')],
           );
         }
-        if (request.url.path == '/api${WasteApiContract.wasteTypesPath}') {
+        if (request.url.path == '${WasteApiContract.wasteTypesPath}') {
           return _pageResponse([
-            {'id': '1', 'name': 'Kertas', 'price_per_kg': 2000},
+            {'id': '1', 'name': 'Kertas', 'rate_per_kg': 2000},
           ]);
         }
         if (request.url.path ==
-            '/api${WasteApiContract.collectionPointsPath}') {
+            '${WasteApiContract.collectionPointsPath}') {
           return _pageResponse([
             {'id': '20', 'name': 'Titik Uji'},
           ]);
@@ -243,7 +243,7 @@ void main() {
     await _pumpWasteRoute(
       tester,
       handler: (request) async {
-        if (request.url.path == '/api${WasteApiContract.submissionsPath}') {
+        if (request.url.path == '${WasteApiContract.submissionsPath}') {
           requests++;
           if (requests == 1) {
             return http.Response('{"detail":"Coba lagi."}', 500);
@@ -275,7 +275,7 @@ void main() {
       initialLocation: '/waste/history',
       handler: (request) async {
         if (request.url.path ==
-            '/api${WasteApiContract.submissionHistoryPath}') {
+            '${WasteApiContract.submissionHistoryPath}') {
           historyRequests++;
           return _pageResponse(_submissionFixtures());
         }
@@ -327,7 +327,7 @@ void main() {
       initialLocation: '/waste/history',
       handler: (request) async {
         if (request.url.path ==
-            '/api${WasteApiContract.submissionHistoryPath}') {
+            '${WasteApiContract.submissionHistoryPath}') {
           requests++;
           if (requests == 1) {
             return http.Response('{"detail":"Riwayat gagal."}', 500);
@@ -359,7 +359,7 @@ void main() {
       handler: (request) async {
         requests.add(request.url);
         if (request.url.path ==
-            '/api${WasteApiContract.submissionHistoryPath}') {
+            '${WasteApiContract.submissionHistoryPath}') {
           if (request.url.queryParameters['page'] == '2') {
             return http.Response(
               jsonEncode({
@@ -376,7 +376,7 @@ void main() {
             jsonEncode({
               'count': 2,
               'next':
-                  'https://test.invalid/api${WasteApiContract.submissionHistoryPath}?page=2',
+                  'https://test.invalid${WasteApiContract.submissionHistoryPath}?page=2',
               'results': [
                 _submissionFixture('41', 'verified', '2026-12-02T10:00:00Z'),
               ],
@@ -414,7 +414,7 @@ void main() {
       initialLocation: '/waste/history',
       handler: (request) async {
         if (request.url.path ==
-            '/api${WasteApiContract.submissionHistoryPath}') {
+            '${WasteApiContract.submissionHistoryPath}') {
           if (request.url.queryParameters['page'] == '2') {
             pageTwoRequests++;
             if (pageTwoRequests == 1) {
@@ -427,7 +427,7 @@ void main() {
           return http.Response(
             jsonEncode({
               'next':
-                  'https://test.invalid/api${WasteApiContract.submissionHistoryPath}?page=2',
+                  'https://test.invalid${WasteApiContract.submissionHistoryPath}?page=2',
               'results': [
                 _submissionFixture('43', 'pending', '2026-12-02T10:00:00Z'),
               ],

@@ -24,7 +24,7 @@ Map<String, dynamic> _detailFixture({
 }) => {
   'id': '31',
   'status': status,
-  'incentive_preference': preference,
+  'incentive_allocation': preference,
   'created_at': '2026-12-01T10:15:00Z',
   'updated_at': '2026-12-02T12:30:00Z',
   'collection_point': {
@@ -39,7 +39,7 @@ Map<String, dynamic> _detailFixture({
   'final_incentive': ?finalIncentive,
   'items': [
     {
-      'waste_type': {'id': '3', 'name': 'Kertas', 'price_per_kg': 2000},
+      'waste_type': {'id': '3', 'name': 'Kertas', 'rate_per_kg': 2000},
       'estimated_weight': estimatedWeight,
       'actual_weight': ?actualWeight,
       'actual_incentive': ?actualItemIncentive,
@@ -62,7 +62,7 @@ Future<void> _pumpDetail(
   });
   final client = WasteApiClient(
     client: MockClient(handler),
-    baseUri: Uri.parse('https://test.invalid/api'),
+    baseUri: Uri.parse('https://test.invalid'),
     store: const AuthSessionStore(),
   );
   addTearDown(client.close);
@@ -139,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(request?.method, 'GET');
-    expect(request?.url.path, '/api/waste/submissions/31/');
+    expect(request?.url.path, '/api/v1/waste/submissions/31/');
     expect(request?.headers['Authorization'], 'Bearer fixture-token');
     expect(find.text('Setoran #31'), findsOneWidget);
     expect(find.text('Menunggu Penimbangan'), findsOneWidget);
@@ -222,7 +222,7 @@ void main() {
         requests++;
         return _success(_detailFixture());
       }),
-      baseUri: Uri.parse('https://test.invalid/api'),
+      baseUri: Uri.parse('https://test.invalid'),
       store: const AuthSessionStore(),
     );
     addTearDown(client.close);

@@ -213,11 +213,11 @@ void main() {
     final submission = Submission.fromJson({
       'id': '21',
       'status': 'pending',
-      'incentive_preference': 'donation',
+      'incentive_allocation': 'donation',
       'collection_point': {'id': '10', 'name': 'Titik Fakultas'},
       'items': [
         {
-          'waste_type': {'id': '1', 'name': 'Plastik', 'price_per_kg': 3000},
+          'waste_type': {'id': '1', 'name': 'Plastik', 'rate_per_kg': 3000},
           'estimated_weight': '1.25',
         },
       ],
@@ -242,11 +242,11 @@ void main() {
     );
 
     expect(
-      draftFor(IncentivePreference.wallet).toJson()['incentive_preference'],
+      draftFor(IncentivePreference.wallet).toJson()['incentive_allocation'],
       'wallet',
     );
     expect(
-      draftFor(IncentivePreference.donation).toJson()['incentive_preference'],
+      draftFor(IncentivePreference.donation).toJson()['incentive_allocation'],
       'donation',
     );
   });
@@ -317,7 +317,7 @@ void main() {
       final zeroRateType = WasteType.fromJson({
         'id': '3',
         'name': 'Kertas',
-        'price_per_kg': '0',
+        'rate_per_kg': '0',
       });
 
       expect(unpricedType.pricePerKg, isNull);
@@ -341,7 +341,7 @@ void main() {
         'name': 'Kardus',
         'category': 'Kertas',
         'description': 'Kardus bersih',
-        'price_per_kg': '1500.5',
+        'rate_per_kg': '1500.5',
       });
       final location = CollectionPoint.fromJson({
         'id': 10,
@@ -357,7 +357,7 @@ void main() {
         'name': 'Kardus',
         'category': 'Kertas',
         'description': 'Kardus bersih',
-        'price_per_kg': 1500.5,
+        'rate_per_kg': 1500.5,
       });
       expect(location.toJson(), {
         'id': '10',
@@ -394,7 +394,7 @@ void main() {
       'collection_point': null,
       'items': [
         {
-          'waste_type': {'id': '1', 'name': 'Plastik', 'price_per_kg': null},
+          'waste_type': {'id': '1', 'name': 'Plastik', 'rate_per_kg': null},
           'estimated_weight': '2.5',
           'actual_weight': null,
           'actual_incentive': null,
@@ -466,11 +466,11 @@ void main() {
     final submission = Submission.fromJson({
       'id': 42,
       'status': 'verified',
-      'incentive_preference': 'donation',
+      'incentive_allocation': 'donation',
       'collection_point': {'id': 10, 'name': 'Titik Fakultas'},
       'items': [
         {
-          'waste_type': {'id': 1, 'name': 'Plastik', 'price_per_kg': 3000},
+          'waste_type': {'id': 1, 'name': 'Plastik', 'rate_per_kg': 3000},
           'estimated_weight': '4',
           'actual_weight': '3.5',
         },
@@ -545,7 +545,7 @@ void main() {
       'final_incentive': '10500',
       'items': [
         {
-          'waste_type': {'id': 1, 'name': 'Plastik', 'price_per_kg': 3000},
+          'waste_type': {'id': 1, 'name': 'Plastik', 'rate_per_kg': 3000},
           'estimated_weight': 2,
           'actual_weight': 1.5,
         },
