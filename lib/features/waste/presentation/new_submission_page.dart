@@ -470,6 +470,7 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
         AppCard(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           child: TextField(
+            key: const ValueKey('waste-type-search'),
             controller: _searchController,
             onChanged: (value) => setState(() => _searchQuery = value),
             decoration: const InputDecoration(
@@ -911,6 +912,7 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
 
   String _formatWeight(double value) {
     if (value == value.roundToDouble()) return value.toStringAsFixed(0);
+    if (value.abs() < 0.01) return value.toString();
     return value
         .toStringAsFixed(2)
         .replaceFirst(RegExp(r'0+$'), '')

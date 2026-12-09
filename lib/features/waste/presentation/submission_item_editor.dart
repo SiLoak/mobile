@@ -58,7 +58,7 @@ class SubmissionItemEditor extends StatelessWidget {
             controller: weightController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9,.-]')),
             ],
             onChanged: onWeightChanged,
             decoration: InputDecoration(

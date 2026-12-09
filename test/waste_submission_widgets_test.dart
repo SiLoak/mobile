@@ -11,6 +11,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:siloak_mobile/features/auth/data/auth_session_store.dart';
 import 'package:siloak_mobile/features/waste/data/waste_api_client.dart';
 import 'package:siloak_mobile/features/waste/data/waste_api_contract.dart';
+import 'package:siloak_mobile/features/waste/domain/collection_point.dart';
+import 'package:siloak_mobile/features/waste/domain/incentive_preference.dart';
+import 'package:siloak_mobile/features/waste/domain/submission_draft.dart';
+import 'package:siloak_mobile/features/waste/domain/submission_item.dart';
+import 'package:siloak_mobile/features/waste/domain/waste_type.dart';
 import 'package:siloak_mobile/features/waste/presentation/new_submission_page.dart';
 
 // These JSON responses are test fixtures only; they are not live API data.
@@ -51,6 +56,7 @@ Future<void> _pumpSubmissionPage(
   WidgetTester tester, {
   required Future<http.Response> Function(http.Request) handler,
   GoRouter? router,
+  SubmissionDraft? initialDraft,
 }) async {
   SharedPreferences.setMockInitialValues({
     AuthSessionStore.tokenKey: 'fixture-token',
@@ -69,8 +75,12 @@ Future<void> _pumpSubmissionPage(
         routes: [
           GoRoute(
             path: '/waste/new',
-            builder: (context, state) =>
-                Scaffold(body: NewSubmissionPage(apiClient: client)),
+            builder: (context, state) => Scaffold(
+              body: NewSubmissionPage(
+                apiClient: client,
+                initialDraft: initialDraft,
+              ),
+            ),
           ),
           GoRoute(
             path: '/waste/:submissionId',
@@ -176,6 +186,38 @@ void main() {
     expect(find.text('Rp 4.000 per kg'), findsOneWidget);
   });
 
+  testWidgets(
+    'does not update state after pending catalog requests are disposed',
+    (tester) async {
+      final catalogResponse = Completer<http.Response>();
+      final pointResponse = Completer<http.Response>();
+      await _pumpSubmissionPage(
+        tester,
+        handler: (request) async {
+          if (request.url.path == WasteApiContract.wasteTypesPath) {
+            return catalogResponse.future;
+          }
+          return pointResponse.future;
+        },
+      );
+      await tester.pump();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      catalogResponse.complete(
+        http.Response(jsonEncode({'results': _wasteTypeFixtures()}), 200),
+      );
+      pointResponse.complete(
+        http.Response(
+          jsonEncode({
+            'results': [_pointFixture()],
+          }),
+          200,
+        ),
+      );
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('shows empty catalog and point states without sample data', (
     tester,
   ) async {
@@ -185,8 +227,7 @@ void main() {
         if (request.url.path == WasteApiContract.wasteTypesPath) {
           return http.Response('[]', 200);
         }
-        if (request.url.path ==
-            WasteApiContract.collectionPointsPath) {
+        if (request.url.path == WasteApiContract.collectionPointsPath) {
           return http.Response('[]', 200);
         }
         return _fixtureHandler(request);
@@ -236,8 +277,7 @@ void main() {
     await _pumpSubmissionPage(
       tester,
       handler: (request) async {
-        if (request.url.path ==
-            WasteApiContract.collectionPointsPath) {
+        if (request.url.path == WasteApiContract.collectionPointsPath) {
           pointRequests++;
           if (pointRequests == 1) {
             return http.Response('{"detail":"Gagal memuat titik."}', 500);
@@ -254,7 +294,76 @@ void main() {
     await tester.pumpAndSettle();
     expect(pointRequests, 2);
     await _scrollTo(tester, 'collection-point-20', delta: -300);
-    expect(find.text('Titik Uji'), findsOneWidget);
+    expect(find.text('Titik Uji'), findsWidgets);
+  });
+
+  testWidgets('keeps form disabled after a partial load failure until retry', (
+    tester,
+  ) async {
+    final catalogRetry = Completer<http.Response>();
+    var catalogRequests = 0;
+    final initialDraft = SubmissionDraft(
+      items: [
+        SubmissionItem(
+          wasteTypeId: '1',
+          wasteType: const WasteType(id: '1', name: 'Barang 1', pricePerKg: 4),
+          estimatedWeightKg: 2,
+        ),
+      ],
+      collectionPoint: const CollectionPoint(id: '20', name: 'Titik Uji'),
+      incentivePreference: IncentivePreference.wallet,
+    );
+
+    await _pumpSubmissionPage(
+      tester,
+      initialDraft: initialDraft,
+      handler: (request) async {
+        if (request.url.path == WasteApiContract.wasteTypesPath) {
+          catalogRequests++;
+          return catalogRequests == 1
+              ? http.Response('{"detail":"Katalog tidak tersedia."}', 503)
+              : catalogRetry.future;
+        }
+        return _fixtureHandler(request);
+      },
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Jenis barang gagal dimuat'), findsOneWidget);
+    await _scrollTo(tester, 'collection-point-20');
+    expect(find.text('Titik Uji'), findsWidgets);
+    await _scrollTo(tester, 'submit-waste');
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('submit-waste')))
+          .onPressed,
+      isNull,
+    );
+
+    await _scrollTo(tester, 'retry-waste-types', delta: -300);
+    await tester.tap(find.byKey(const ValueKey('retry-waste-types')));
+    await tester.pump();
+    await _scrollTo(tester, 'submit-waste');
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('submit-waste')))
+          .onPressed,
+      isNull,
+    );
+
+    catalogRetry.complete(
+      http.Response(jsonEncode({'results': _wasteTypeFixtures()}), 200),
+    );
+    await tester.pumpAndSettle();
+
+    expect(catalogRequests, 2);
+    await _scrollTo(tester, 'submit-waste');
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('submit-waste')))
+          .onPressed,
+      isNotNull,
+    );
   });
 
   testWidgets('prevents duplicate selections and limits selection to six', (
@@ -319,6 +428,205 @@ void main() {
     expect(find.text('Rp 10.000'), findsOneWidget);
   });
 
+  testWidgets(
+    'preserves negative input for validation and accepts tiny positive weight',
+    (tester) async {
+      await _pumpSubmissionPage(tester, handler: _fixtureHandler);
+      await tester.pumpAndSettle();
+      await _scrollTo(tester, 'waste-type-1');
+      await tester.tap(find.byKey(const ValueKey('waste-type-1')));
+      await tester.pumpAndSettle();
+
+      await _scrollTo(tester, 'weight-1');
+      await tester.enterText(find.byKey(const ValueKey('weight-1')), '-2');
+      await tester.pumpAndSettle();
+
+      final weightField = tester.widget<TextField>(
+        find.byKey(const ValueKey('weight-1')),
+      );
+      expect(weightField.controller?.text, '-2');
+      expect(find.text('Berat harus lebih dari nol.'), findsOneWidget);
+      await _scrollTo(tester, 'submit-waste');
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('submit-waste')))
+            .onPressed,
+        isNull,
+      );
+
+      await _scrollTo(tester, 'weight-1', delta: -300);
+      await tester.enterText(find.byKey(const ValueKey('weight-1')), '0,0001');
+      await tester.pumpAndSettle();
+      expect(find.text('Berat harus lebih dari nol.'), findsNothing);
+      await _scrollTo(tester, 'submission-summary');
+      expect(find.text('0.0001 kg'), findsNWidgets(2));
+    },
+  );
+
+  testWidgets('search preserves selections and removing an item frees a slot', (
+    tester,
+  ) async {
+    await _pumpSubmissionPage(
+      tester,
+      handler: (request) async {
+        if (request.url.path == WasteApiContract.wasteTypesPath) {
+          return http.Response(
+            jsonEncode({'results': _wasteTypeFixtures(count: 7)}),
+            200,
+          );
+        }
+        return _fixtureHandler(request);
+      },
+    );
+    await tester.pumpAndSettle();
+
+    await _scrollTo(tester, 'waste-type-search', delta: -300);
+    await tester.enterText(
+      find.byKey(const ValueKey('waste-type-search')),
+      'Barang 1',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('waste-type-1')));
+    await tester.pumpAndSettle();
+
+    await _scrollTo(tester, 'waste-type-search');
+    await tester.enterText(
+      find.byKey(const ValueKey('waste-type-search')),
+      'Barang 2',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('waste-type-2')));
+    await tester.pumpAndSettle();
+
+    await _scrollTo(tester, 'waste-type-search');
+    await tester.enterText(
+      find.byKey(const ValueKey('waste-type-search')),
+      'Barang 1',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sudah dipilih'), findsOneWidget);
+
+    await _scrollTo(tester, 'remove-waste-1');
+    await tester.tap(find.byKey(const ValueKey('remove-waste-1')));
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'waste-type-search', delta: -300);
+    await tester.enterText(
+      find.byKey(const ValueKey('waste-type-search')),
+      'Barang 7',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('waste-type-7')));
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'submission-summary');
+
+    expect(find.text('Barang 2'), findsOneWidget);
+    expect(find.text('Barang 7'), findsOneWidget);
+    expect(find.text('Barang 1'), findsNothing);
+  });
+
+  testWidgets('recalculates multiple rates and switches incentive preference', (
+    tester,
+  ) async {
+    await _pumpSubmissionPage(
+      tester,
+      handler: (request) async {
+        if (request.url.path == WasteApiContract.collectionPointsPath) {
+          return http.Response(
+            jsonEncode({
+              'results': [
+                _pointFixture(),
+                {..._pointFixture(), 'id': '21', 'name': 'Titik Kedua'},
+              ],
+            }),
+            200,
+          );
+        }
+        return _fixtureHandler(request);
+      },
+    );
+    await tester.pumpAndSettle();
+
+    for (final id in ['1', '2']) {
+      await _scrollTo(tester, 'waste-type-$id');
+      await tester.tap(find.byKey(ValueKey('waste-type-$id')));
+      await tester.pumpAndSettle();
+    }
+
+    await _scrollTo(tester, 'weight-1');
+    await tester.enterText(find.byKey(const ValueKey('weight-1')), '1,25');
+    await tester.enterText(find.byKey(const ValueKey('weight-2')), '2');
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'collection-point-20');
+    await tester.tap(find.byKey(const ValueKey('collection-point-20')));
+    await tester.tap(find.byKey(const ValueKey('collection-point-21')));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<Semantics>(find.byKey(const ValueKey('collection-point-20')))
+          .properties
+          .selected,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<Semantics>(find.byKey(const ValueKey('collection-point-21')))
+          .properties
+          .selected,
+      isTrue,
+    );
+
+    await _scrollTo(tester, 'preference-donation');
+    await tester.tap(find.byKey(const ValueKey('preference-donation')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('preference-wallet')));
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'submission-summary');
+
+    expect(find.text('3.25 kg'), findsOneWidget);
+    expect(find.text('Rp 15.000'), findsOneWidget);
+    expect(find.text('Titik Kedua'), findsOneWidget);
+    expect(find.text('Masuk ke dompet'), findsOneWidget);
+    expect(
+      find.text(
+        'Berat dan insentif di atas merupakan perkiraan. Nilai akhir ditentukan setelah penimbangan petugas.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('does not present a missing incentive rate as zero', (
+    tester,
+  ) async {
+    await _pumpSubmissionPage(
+      tester,
+      handler: (request) async {
+        if (request.url.path == WasteApiContract.wasteTypesPath) {
+          return http.Response(
+            jsonEncode({
+              'results': [
+                {'id': '1', 'name': 'Barang tanpa tarif'},
+              ],
+            }),
+            200,
+          );
+        }
+        return _fixtureHandler(request);
+      },
+    );
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'waste-type-1');
+    await tester.tap(find.byKey(const ValueKey('waste-type-1')));
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'weight-1');
+    await tester.enterText(find.byKey(const ValueKey('weight-1')), '2');
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'submission-summary');
+
+    expect(find.text('Belum tersedia'), findsOneWidget);
+    expect(find.text('Rp 0'), findsNothing);
+  });
+
   testWidgets('selects one collection point and donation preference', (
     tester,
   ) async {
@@ -339,7 +647,14 @@ void main() {
   });
 
   testWidgets('disables submission while form is invalid', (tester) async {
-    await _pumpSubmissionPage(tester, handler: _fixtureHandler);
+    var submissionRequests = 0;
+    await _pumpSubmissionPage(
+      tester,
+      handler: (request) async {
+        if (request.method == 'POST') submissionRequests++;
+        return _fixtureHandler(request);
+      },
+    );
     await tester.pumpAndSettle();
     await _scrollTo(tester, 'submit-waste');
 
@@ -349,6 +664,9 @@ void main() {
           .onPressed,
       isNull,
     );
+    await tester.tap(find.byKey(const ValueKey('submit-waste')));
+    await tester.pump();
+    expect(submissionRequests, 0);
   });
 
   testWidgets('submits a valid draft and navigates to returned detail ID', (
@@ -372,6 +690,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(submittedBody['collection_point'], '20');
+    expect(submittedBody['incentive_allocation'], 'wallet');
     expect(submittedBody['items'], [
       {'waste_type': '1', 'estimated_weight': 2.5},
     ]);
@@ -409,6 +728,61 @@ void main() {
     );
     await _scrollTo(tester, 'submit-waste');
     expect(find.text('Titik pengumpulan sedang tutup.'), findsOneWidget);
+  });
+
+  testWidgets('recovers from server failure and retries with preserved input', (
+    tester,
+  ) async {
+    var submissionRequests = 0;
+    await _pumpSubmissionPage(
+      tester,
+      handler: (request) async {
+        if (request.method == 'POST') {
+          submissionRequests++;
+          if (submissionRequests == 1) {
+            return http.Response('', 503);
+          }
+          return http.Response(
+            jsonEncode(_createdSubmissionFixture(id: 'retry-73')),
+            201,
+          );
+        }
+        return _fixtureHandler(request);
+      },
+    );
+    await tester.pumpAndSettle();
+    await _completeValidForm(tester);
+    await _scrollTo(tester, 'submit-waste');
+    await tester.tap(find.byKey(const ValueKey('submit-waste')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Server sedang bermasalah. Coba lagi nanti.'),
+      findsOneWidget,
+    );
+    expect(find.text('Detail retry-73'), findsNothing);
+    expect(find.text('Pengajuan setoran berhasil dikirim.'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('submit-waste')))
+          .onPressed,
+      isNotNull,
+    );
+
+    await _scrollTo(tester, 'weight-1', delta: -300);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('weight-1')))
+          .controller
+          ?.text,
+      '2,5',
+    );
+    await _scrollTo(tester, 'submit-waste');
+    await tester.tap(find.byKey(const ValueKey('submit-waste')));
+    await tester.pumpAndSettle();
+
+    expect(submissionRequests, 2);
+    expect(find.text('Detail retry-73'), findsOneWidget);
   });
 
   testWidgets(
