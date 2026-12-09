@@ -8,6 +8,10 @@ import 'package:siloak_mobile/core/widgets/app_card.dart';
 import 'package:siloak_mobile/core/widgets/empty_state.dart';
 import 'package:siloak_mobile/core/widgets/feature_placeholder.dart';
 import 'package:siloak_mobile/core/widgets/page_body.dart';
+import 'package:siloak_mobile/features/location/data/location_api_client.dart';
+import 'package:siloak_mobile/features/location/domain/collection_point.dart'
+    as location;
+import 'package:siloak_mobile/features/location/presentation/module_links.dart';
 import 'package:siloak_mobile/features/waste/data/waste_api_client.dart';
 import 'package:siloak_mobile/features/waste/domain/collection_point.dart';
 import 'package:siloak_mobile/features/waste/domain/incentive_preference.dart';
@@ -28,6 +32,7 @@ class NewSubmissionPage extends StatefulWidget {
     this.confirmDiscardChanges = false,
     this.submissionEnabled = true,
     this.returnSubmissionIdOnSuccess = false,
+    this.locationClient,
   });
 
   final WasteApiClient? apiClient;
@@ -39,6 +44,9 @@ class NewSubmissionPage extends StatefulWidget {
   final bool confirmDiscardChanges;
   final bool submissionEnabled;
   final bool returnSubmissionIdOnSuccess;
+
+  /// Client for the location module's point picker; created there when null.
+  final LocationApiClient? locationClient;
 
   @override
   State<NewSubmissionPage> createState() => _NewSubmissionPageState();
@@ -589,6 +597,31 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
     );
   }
 
+  /// Selects a point chosen in the location module (search, map, nearest),
+  /// adding it to the list when this page has not loaded it.
+  void _selectLocationPoint(location.CollectionPoint picked) {
+    final id = '${picked.id}';
+    final points = _collectionPoints ?? const <CollectionPoint>[];
+    final existing = points.where((point) => point.id == id).firstOrNull;
+    final point =
+        existing ??
+        CollectionPoint(
+          id: id,
+          name: picked.name,
+          address: picked.hasAddress ? picked.address : null,
+          latitude: picked.latitude,
+          longitude: picked.longitude,
+          operatingHours: picked.operatingHours.trim().isEmpty
+              ? null
+              : picked.operatingHours,
+        );
+    setState(() {
+      if (existing == null) _collectionPoints = [point, ...points];
+      _selectedPoint = point;
+      _submitError = null;
+    });
+  }
+
   Widget _buildCollectionPoints(ThemeData theme) {
     if (_pointsLoading) {
       return const AppCard(
@@ -637,7 +670,13 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
       (point) => point.id == _selectedPoint?.id,
     );
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        PickPointButton(
+          client: widget.locationClient,
+          onPicked: _selectLocationPoint,
+        ),
+        const SizedBox(height: AppSpacing.sm),
         if (_selectedPoint != null && !selectedPointAvailable) ...[
           AppCard(
             child: Text(

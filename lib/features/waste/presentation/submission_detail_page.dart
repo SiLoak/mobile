@@ -8,6 +8,7 @@ import 'package:siloak_mobile/core/widgets/app_card.dart';
 import 'package:siloak_mobile/core/widgets/empty_state.dart';
 import 'package:siloak_mobile/core/widgets/feature_placeholder.dart';
 import 'package:siloak_mobile/core/widgets/page_body.dart';
+import 'package:siloak_mobile/features/location/presentation/module_links.dart';
 import 'package:siloak_mobile/features/waste/data/waste_api_client.dart';
 import 'package:siloak_mobile/features/waste/domain/collection_point.dart';
 import 'package:siloak_mobile/features/waste/domain/submission.dart';
@@ -400,6 +401,7 @@ class _SubmissionDetailPageState extends State<SubmissionDetailPage> {
                 style: theme.textTheme.labelSmall,
               ),
             ],
+            PointLocationButton(pointId: point.id),
           ],
         ],
       ),
