@@ -84,6 +84,7 @@ class Submission {
 
     final rawStatus = json['status'] ?? json['submission_status'];
     final rawPreference =
+        json['incentive_allocation'] ??
         json['incentive_preference'] ??
         json['incentive_option'] ??
         json['allocation'] ??
@@ -105,22 +106,26 @@ class Submission {
       createdAt: _toDateTime(json['created_at'] ?? json['created']),
       updatedAt: _toDateTime(json['updated_at'] ?? json['updated']),
       reportedEstimatedWeightKg: _toDouble(
-        json['total_estimated_weight'] ??
+        json['estimated_weight'] ??
+            json['total_estimated_weight'] ??
             json['estimated_total_weight'] ??
             json['estimated_weight_total'],
       ),
       reportedActualWeightKg: _toDouble(
-        json['total_actual_weight'] ??
+        json['actual_weight'] ??
+            json['total_actual_weight'] ??
             json['actual_total_weight'] ??
             json['actual_weight_total'],
       ),
       estimatedIncentiveAmount: _toDouble(
-        json['estimated_incentive_total'] ??
+        json['estimated_reward'] ??
+            json['estimated_incentive_total'] ??
             json['estimated_incentive'] ??
             json['incentive_estimate'],
       ),
       finalIncentiveAmount: _toDouble(
-        json['final_incentive'] ??
+        json['actual_reward'] ??
+            json['final_incentive'] ??
             json['final_incentive_amount'] ??
             json['actual_incentive'] ??
             json['incentive_amount'],

@@ -59,7 +59,7 @@ class SubmissionDraft {
   Map<String, dynamic> toJson() => {
     'items': items.map((item) => item.toJson()).toList(),
     'collection_point': collectionPoint?.id,
-    'incentive_preference': incentivePreference.apiValue,
+    'incentive_allocation': incentivePreference.apiValue,
   };
 }
 

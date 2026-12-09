@@ -31,7 +31,8 @@ class WasteType {
       ),
       description: _nullableString(json['description'] ?? json['deskripsi']),
       pricePerKg: _toDouble(
-        json['price_per_kg'] ??
+        json['rate_per_kg'] ??
+            json['price_per_kg'] ??
             json['pricePerKg'] ??
             json['incentive_per_kg'] ??
             json['nilai_per_kg'],
@@ -44,7 +45,7 @@ class WasteType {
     'name': name,
     if (category != null) 'category': category,
     if (description != null) 'description': description,
-    if (pricePerKg != null) 'price_per_kg': pricePerKg,
+    if (pricePerKg != null) 'rate_per_kg': pricePerKg,
   };
 }
 

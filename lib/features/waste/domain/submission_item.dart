@@ -59,12 +59,14 @@ class SubmissionItem {
             json['berat_aktual'],
       ),
       reportedEstimatedIncentive: _toDouble(
-        json['estimated_incentive'] ??
+        json['estimated_subtotal'] ??
+            json['estimated_incentive'] ??
             json['estimated_incentive_amount'] ??
             json['incentive_estimate'],
       ),
       reportedActualIncentive: _toDouble(
-        json['actual_incentive'] ??
+        json['actual_subtotal'] ??
+            json['actual_incentive'] ??
             json['final_incentive'] ??
             json['incentive_amount'],
       ),
