@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -158,6 +159,58 @@ Future<http.Response> _fixtureResponse(http.Request request) async {
 }
 
 void main() {
+  testWidgets('does not expose the form for an unknown submission status', (
+    tester,
+  ) async {
+    var catalogRequests = 0;
+    await _pumpEditPage(
+      tester,
+      handler: (request) async {
+        if (request.url.path == '/api/v1/waste/submissions/31/') {
+          return http.Response(
+            jsonEncode(_submissionFixture(status: 'processing_review')),
+            200,
+          );
+        }
+        catalogRequests++;
+        return _fixtureResponse(request);
+      },
+    );
+
+    expect(
+      find.text('Status pengajuan tidak dikenali. Pengubahan dinonaktifkan.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('submit-waste')), findsNothing);
+    expect(catalogRequests, 0);
+  });
+
+  testWidgets('retries a failed edit-page load without showing an editor', (
+    tester,
+  ) async {
+    var submissionReads = 0;
+    await _pumpEditPage(
+      tester,
+      handler: (request) async {
+        if (request.url.path == '/api/v1/waste/submissions/31/') {
+          submissionReads++;
+          if (submissionReads == 1) return http.Response('', 503);
+        }
+        return _fixtureResponse(request);
+      },
+    );
+
+    expect(find.text('Pengajuan gagal dimuat'), findsOneWidget);
+    expect(find.byKey(const ValueKey('submit-waste')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('retry-edit-submission')));
+    await tester.pumpAndSettle();
+
+    expect(submissionReads, 2);
+    expect(find.text('Ubah Setoran #31'), findsOneWidget);
+    await _scrollTo(tester, 'submit-waste');
+    expect(find.byKey(const ValueKey('submit-waste')), findsOneWidget);
+  });
+
   testWidgets('prefills the pending submission and updates it with PATCH', (
     tester,
   ) async {
@@ -190,6 +243,112 @@ void main() {
       'incentive_allocation': 'wallet',
     });
     expect(find.text('Buka edit'), findsOneWidget);
+  });
+
+  testWidgets('does not make a request when saving an unchanged draft', (
+    tester,
+  ) async {
+    var patchRequests = 0;
+    var submissionReads = 0;
+    await _pumpEditPage(
+      tester,
+      handler: (request) async {
+        if (request.url.path == '/api/v1/waste/submissions/31/') {
+          submissionReads++;
+        }
+        if (request.method == 'PATCH') patchRequests++;
+        return _fixtureResponse(request);
+      },
+    );
+
+    await _scrollTo(tester, 'submit-waste');
+    await tester.tap(find.byKey(const ValueKey('submit-waste')));
+    await tester.pumpAndSettle();
+
+    expect(submissionReads, 1);
+    expect(patchRequests, 0);
+    expect(find.text('Buka edit'), findsOneWidget);
+  });
+
+  testWidgets('prevents duplicate updates while PATCH is in progress', (
+    tester,
+  ) async {
+    final patchResponse = Completer<http.Response>();
+    var patchRequests = 0;
+    await _pumpEditPage(
+      tester,
+      handler: (request) {
+        if (request.method == 'PATCH') {
+          patchRequests++;
+          return patchResponse.future;
+        }
+        return _fixtureResponse(request);
+      },
+    );
+
+    await _scrollTo(tester, 'weight-1');
+    await tester.enterText(find.byKey(const ValueKey('weight-1')), '4');
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'submit-waste');
+    await tester.tap(find.byKey(const ValueKey('submit-waste')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(patchRequests, 1);
+    final submitButton = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('submit-waste')),
+    );
+    expect(submitButton.onPressed, isNull);
+    expect(find.text('Menyimpan...'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('submit-waste')));
+    await tester.pump();
+    expect(patchRequests, 1);
+
+    patchResponse.complete(
+      http.Response(jsonEncode(_submissionFixture(weight: 4)), 200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Buka edit'), findsOneWidget);
+    expect(patchRequests, 1);
+  });
+
+  testWidgets('preserves edited values and blocks save on server conflict', (
+    tester,
+  ) async {
+    var submissionReads = 0;
+    var patchRequests = 0;
+    await _pumpEditPage(
+      tester,
+      handler: (request) async {
+        if (request.url.path == '/api/v1/waste/submissions/31/') {
+          submissionReads++;
+          return http.Response(
+            jsonEncode(
+              _submissionFixture(weight: submissionReads == 1 ? 2.5 : 3),
+            ),
+            200,
+          );
+        }
+        if (request.method == 'PATCH') patchRequests++;
+        return _fixtureResponse(request);
+      },
+    );
+
+    final weightField = find.byKey(const ValueKey('weight-1'));
+    await _scrollTo(tester, 'weight-1');
+    await tester.enterText(weightField, '6');
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'submit-waste');
+    await tester.tap(find.byKey(const ValueKey('submit-waste')));
+    await tester.pumpAndSettle();
+
+    expect(submissionReads, 2);
+    expect(patchRequests, 0);
+    expect(find.textContaining('Pengajuan berubah di server'), findsOneWidget);
+    expect(find.byKey(const ValueKey('submit-waste')), findsNothing);
+    await _scrollUpTo(tester, 'weight-1');
+    expect(tester.widget<TextField>(weightField).controller?.text, '6');
   });
 
   testWidgets('does not PATCH when status changed before save', (tester) async {

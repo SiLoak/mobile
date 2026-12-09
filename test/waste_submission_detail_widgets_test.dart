@@ -691,6 +691,156 @@ void main() {
     },
   );
 
+  testWidgets('keeps a failed cancellation actionable and allows a retry', (
+    tester,
+  ) async {
+    var detailRequests = 0;
+    var deleteRequests = 0;
+    await _pumpDetail(
+      tester,
+      handler: (request) async {
+        if (request.method == 'DELETE') {
+          deleteRequests++;
+          return deleteRequests == 1
+              ? http.Response('', 503)
+              : http.Response('', 204);
+        }
+        detailRequests++;
+        return _success(
+          _detailFixture(status: detailRequests >= 4 ? 'canceled' : 'pending'),
+        );
+      },
+    );
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'cancel-submission');
+
+    await tester.tap(find.byKey(const ValueKey('cancel-submission')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-cancel-submission')));
+    await tester.pumpAndSettle();
+
+    expect(deleteRequests, 1);
+    expect(
+      find.text('Server sedang bermasalah. Coba lagi nanti.'),
+      findsOneWidget,
+    );
+    expect(find.text('Dibatalkan'), findsNothing);
+    expect(find.byKey(const ValueKey('cancel-submission')), findsOneWidget);
+
+    await _scrollTo(tester, 'cancel-submission');
+    await tester.tap(find.byKey(const ValueKey('cancel-submission')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-cancel-submission')));
+    await tester.pumpAndSettle();
+
+    expect(deleteRequests, 2);
+    expect(detailRequests, 4);
+    expect(find.text('Dibatalkan'), findsOneWidget);
+    expect(find.text('Pengajuan berhasil dibatalkan.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('cancel-submission')), findsNothing);
+  });
+
+  testWidgets('rechecks status after an ambiguous cancellation failure', (
+    tester,
+  ) async {
+    var detailRequests = 0;
+    var deleteRequests = 0;
+    await _pumpDetail(
+      tester,
+      handler: (request) async {
+        if (request.method == 'DELETE') {
+          deleteRequests++;
+          throw http.ClientException('fixture response lost');
+        }
+        detailRequests++;
+        return _success(
+          _detailFixture(status: detailRequests >= 3 ? 'canceled' : 'pending'),
+        );
+      },
+    );
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'cancel-submission');
+    await tester.tap(find.byKey(const ValueKey('cancel-submission')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-cancel-submission')));
+    await tester.pumpAndSettle();
+
+    expect(deleteRequests, 1);
+    expect(
+      find.text('Tidak dapat terhubung ke server. Periksa koneksi internet.'),
+      findsOneWidget,
+    );
+    expect(find.text('Pengajuan berhasil dibatalkan.'), findsNothing);
+
+    await _scrollTo(tester, 'cancel-submission');
+    await tester.tap(find.byKey(const ValueKey('cancel-submission')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-cancel-submission')));
+    await tester.pumpAndSettle();
+
+    expect(detailRequests, 3);
+    expect(deleteRequests, 1);
+    expect(find.text('Dibatalkan'), findsOneWidget);
+    expect(
+      find.text(
+        'Status pengajuan berubah. Pembatalan tidak dapat dilanjutkan.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Pengajuan berhasil dibatalkan.'), findsNothing);
+    expect(find.byKey(const ValueKey('cancel-submission')), findsNothing);
+  });
+
+  testWidgets('prevents duplicate cancellation while DELETE is in progress', (
+    tester,
+  ) async {
+    final deleteResponse = Completer<http.Response>();
+    var deleteRequests = 0;
+    var detailRequests = 0;
+    await _pumpDetail(
+      tester,
+      handler: (request) {
+        if (request.method == 'DELETE') {
+          deleteRequests++;
+          return deleteResponse.future;
+        }
+        detailRequests++;
+        return Future.value(
+          _success(
+            _detailFixture(
+              status: detailRequests >= 3 ? 'canceled' : 'pending',
+            ),
+          ),
+        );
+      },
+    );
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'cancel-submission');
+    await tester.tap(find.byKey(const ValueKey('cancel-submission')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-cancel-submission')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(deleteRequests, 1);
+    final cancelButton = tester.widget<OutlinedButton>(
+      find.byKey(const ValueKey('cancel-submission')),
+    );
+    expect(cancelButton.onPressed, isNull);
+    expect(find.text('Memproses...'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('cancel-submission')));
+    await tester.pump();
+    expect(deleteRequests, 1);
+
+    deleteResponse.complete(http.Response('', 204));
+    await tester.pumpAndSettle();
+
+    expect(deleteRequests, 1);
+    expect(detailRequests, 3);
+    expect(find.text('Dibatalkan'), findsOneWidget);
+  });
+
   testWidgets('does not cancel if latest backend status is no longer pending', (
     tester,
   ) async {
