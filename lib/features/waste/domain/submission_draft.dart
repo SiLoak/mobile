@@ -36,7 +36,9 @@ class SubmissionDraft {
       } else {
         uniqueTypeIds.add(item.wasteTypeId);
       }
-      if (item.estimatedWeightKg <= 0) {
+      if (!item.estimatedWeightKg.isFinite) {
+        errors.add('Berat perkiraan harus berupa angka yang valid.');
+      } else if (item.estimatedWeightKg <= 0) {
         errors.add('Berat perkiraan harus lebih dari nol.');
       }
     }

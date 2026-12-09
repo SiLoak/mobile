@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:siloak_mobile/app/router/app_routes.dart';
 import 'package:siloak_mobile/app/theme/app_colors.dart';
 import 'package:siloak_mobile/app/theme/app_spacing.dart';
 import 'package:siloak_mobile/core/widgets/app_card.dart';
@@ -37,6 +38,9 @@ class _SubmissionDetailPageState extends State<SubmissionDetailPage> {
   bool _initialLoading = true;
   bool _refreshing = false;
   bool _notFound = false;
+  bool _actionInProgress = false;
+  bool _cancellationNeedsStatusCheck = false;
+  String? _actionMessage;
 
   @override
   void initState() {
@@ -88,14 +92,38 @@ class _SubmissionDetailPageState extends State<SubmissionDetailPage> {
         _refreshing = false;
         _errorMessage = null;
         _notFound = false;
+        if (_cancellationNeedsStatusCheck) {
+          _cancellationNeedsStatusCheck = false;
+          if (result.status == SubmissionStatus.canceled) {
+            _actionMessage = null;
+            _showMessage('Pengajuan berhasil dibatalkan.');
+          } else if (result.status == SubmissionStatus.verified) {
+            _actionMessage =
+                'Status pengajuan sudah berubah menjadi terverifikasi.';
+          } else {
+            _actionMessage = 'Server belum mengonfirmasi pembatalan. Periksa kembali status sebelum mencoba lagi.';
+          }
+        } else {
+          _actionMessage = null;
+        }
       });
     } on WasteApiException catch (error) {
       if (!mounted || generation != _loadGeneration) return;
+      if (error.statusCode == 404 && _cancellationNeedsStatusCheck) {
+        _cancellationNeedsStatusCheck = false;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Pengajuan berhasil dibatalkan.')),
+        );
+        context.go(AppRoutes.waste);
+        return;
+      }
       setState(() {
         _initialLoading = false;
         _refreshing = false;
         _notFound = error.statusCode == 404;
-        _errorMessage = error.message;
+        _errorMessage = _cancellationNeedsStatusCheck
+            ? 'Pembatalan terkirim, tetapi statusnya belum dapat dipastikan. Muat ulang untuk memeriksa kembali.'
+            : error.message;
       });
     } catch (error) {
       if (!mounted || generation != _loadGeneration) return;
@@ -103,18 +131,109 @@ class _SubmissionDetailPageState extends State<SubmissionDetailPage> {
         _initialLoading = false;
         _refreshing = false;
         _notFound = false;
-        _errorMessage = 'Gagal memuat detail setoran: $error';
+        _errorMessage = _cancellationNeedsStatusCheck
+            ? 'Pembatalan terkirim, tetapi statusnya belum dapat dipastikan. Muat ulang untuk memeriksa kembali.'
+            : 'Gagal memuat detail setoran: $error';
       });
     }
   }
 
   Future<void> _openEdit() async {
     final submission = _submission;
-    if (submission == null || !submission.canBeEdited) return;
-    await context.push<void>(
+    if (submission == null ||
+        !submission.canBeEdited ||
+        _actionInProgress ||
+        _cancellationNeedsStatusCheck) {
+      return;
+    }
+    await context.push<bool>(
       '/waste/${Uri.encodeComponent(submission.id)}/edit',
     );
     if (mounted) await _loadSubmission();
+  }
+
+  Future<void> _cancelSubmission() async {
+    final submission = _submission;
+    if (submission == null ||
+        !submission.canBeCanceled ||
+        _actionInProgress ||
+        _cancellationNeedsStatusCheck) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Batalkan pengajuan?'),
+        content: const Text(
+          'Pengajuan setoran ini akan dibatalkan. Tindakan ini tidak dapat diurungkan.',
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('keep-submission'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Jangan Batalkan'),
+          ),
+          FilledButton(
+            key: const ValueKey('confirm-cancel-submission'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Batalkan Setoran'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _actionInProgress = true;
+      _actionMessage = null;
+    });
+
+    try {
+      final latest = await _apiClient.getSubmission(submission.id);
+      if (!mounted) return;
+      if (!latest.canBeCanceled) {
+        setState(() {
+          _submission = latest;
+          _actionMessage =
+              'Status pengajuan berubah. Pembatalan tidak dapat dilanjutkan.';
+        });
+        return;
+      }
+
+      await _apiClient.cancelSubmission(submission.id);
+      if (!mounted) return;
+      setState(() => _cancellationNeedsStatusCheck = true);
+      await _loadSubmission();
+    } on WasteApiException catch (error) {
+      if (!mounted) return;
+      if (error.statusCode == 404 || error.statusCode == 409) {
+        await _loadSubmission();
+        if (mounted && !_cancellationNeedsStatusCheck) {
+          setState(() {
+            _actionMessage = error.statusCode == 404
+                ? 'Pengajuan tidak lagi tersedia.'
+                : 'Status pengajuan berubah. Periksa status terbaru.';
+          });
+        }
+      } else {
+        setState(() => _actionMessage = error.message);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _actionMessage = 'Pembatalan gagal. Coba lagi: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _actionInProgress = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    });
   }
 
   @override
@@ -144,7 +263,8 @@ class _SubmissionDetailPageState extends State<SubmissionDetailPage> {
             _buildLoadError()
           else ...[
             if (_refreshing) const LinearProgressIndicator(),
-            if (_errorMessage != null) _buildRefreshError(theme),
+            if (_errorMessage != null && !_cancellationNeedsStatusCheck)
+              _buildRefreshError(theme),
             _buildOverview(theme, _submission!),
             const SectionTitle(title: 'Titik Pengumpulan'),
             _buildCollectionPoint(theme, _submission!.collectionPoint),
@@ -152,6 +272,9 @@ class _SubmissionDetailPageState extends State<SubmissionDetailPage> {
             _buildItems(theme, _submission!),
             const SectionTitle(title: 'Ringkasan Setoran'),
             _buildSummary(theme, _submission!),
+            if (_actionMessage != null ||
+                (_cancellationNeedsStatusCheck && _errorMessage != null))
+              _buildActionMessage(theme),
             if (_submission!.canBeEdited) _buildPendingActions(),
           ],
         ],
@@ -465,11 +588,60 @@ class _SubmissionDetailPageState extends State<SubmissionDetailPage> {
   }
 
   Widget _buildPendingActions() {
-    return FilledButton.icon(
-      key: const ValueKey('edit-submission'),
-      onPressed: _openEdit,
-      icon: const Icon(Icons.edit_outlined),
-      label: const Text('Ubah Pengajuan'),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton.icon(
+          key: const ValueKey('edit-submission'),
+          onPressed: _actionInProgress || _cancellationNeedsStatusCheck
+              ? null
+              : _openEdit,
+          icon: const Icon(Icons.edit_outlined),
+          label: const Text('Ubah Pengajuan'),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        OutlinedButton.icon(
+          key: const ValueKey('cancel-submission'),
+          onPressed: _actionInProgress || _cancellationNeedsStatusCheck
+              ? null
+              : _cancelSubmission,
+          icon: _actionInProgress
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.cancel_outlined),
+          label: Text(
+            _actionInProgress ? 'Memproses...' : 'Batalkan Pengajuan',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActionMessage(ThemeData theme) {
+    final message =
+        _actionMessage ??
+        (_actionInProgress
+            ? 'Memeriksa status pembatalan...'
+            : _errorMessage ?? 'Status pembatalan belum dapat dipastikan.');
+    return AppCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.info_outline, color: AppColors.warning),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(message, style: theme.textTheme.bodySmall)),
+          if (_cancellationNeedsStatusCheck)
+            IconButton(
+              key: const ValueKey('retry-cancellation-status'),
+              tooltip: 'Periksa status pembatalan',
+              onPressed: _loadSubmission,
+              icon: const Icon(Icons.refresh),
+            ),
+        ],
+      ),
     );
   }
 

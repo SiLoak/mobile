@@ -383,6 +383,88 @@ void main() {
     expect(find.text('Edit 31'), findsOneWidget);
   });
 
+  testWidgets(
+    'cancellation requires confirmation and confirms backend status',
+    (tester) async {
+      var detailRequests = 0;
+      var deleteRequests = 0;
+      await _pumpDetail(
+        tester,
+        handler: (request) async {
+          if (request.method == 'DELETE') {
+            deleteRequests++;
+            return http.Response('', 204);
+          }
+          detailRequests++;
+          return _success(
+            _detailFixture(
+              status: detailRequests >= 3 ? 'canceled' : 'pending',
+            ),
+          );
+        },
+      );
+      await tester.pumpAndSettle();
+      await _scrollTo(tester, 'cancel-submission');
+
+      await tester.tap(find.byKey(const ValueKey('cancel-submission')));
+      await tester.pumpAndSettle();
+      expect(find.text('Batalkan pengajuan?'), findsOneWidget);
+      expect(deleteRequests, 0);
+
+      await tester.tap(find.byKey(const ValueKey('keep-submission')));
+      await tester.pumpAndSettle();
+      expect(deleteRequests, 0);
+
+      await tester.tap(find.byKey(const ValueKey('cancel-submission')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirm-cancel-submission')));
+      await tester.pumpAndSettle();
+
+      expect(detailRequests, 3);
+      expect(deleteRequests, 1);
+      expect(find.text('Dibatalkan'), findsOneWidget);
+      expect(find.text('Pengajuan berhasil dibatalkan.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('cancel-submission')), findsNothing);
+      expect(find.byKey(const ValueKey('edit-submission')), findsNothing);
+    },
+  );
+
+  testWidgets('does not cancel if latest backend status is no longer pending', (
+    tester,
+  ) async {
+    var detailRequests = 0;
+    var deleteRequests = 0;
+    await _pumpDetail(
+      tester,
+      handler: (request) async {
+        if (request.method == 'DELETE') {
+          deleteRequests++;
+          return http.Response('', 204);
+        }
+        detailRequests++;
+        return _success(
+          _detailFixture(
+            status: detailRequests == 1 ? 'pending' : 'verified',
+            actualWeight: detailRequests == 1 ? null : 1.8,
+          ),
+        );
+      },
+    );
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, 'cancel-submission');
+    await tester.tap(find.byKey(const ValueKey('cancel-submission')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-cancel-submission')));
+    await tester.pumpAndSettle();
+
+    expect(detailRequests, 2);
+    expect(deleteRequests, 0);
+    await tester.drag(find.byType(ListView), const Offset(0, 600));
+    await tester.pumpAndSettle();
+    expect(find.text('Terverifikasi'), findsOneWidget);
+    expect(find.byKey(const ValueKey('cancel-submission')), findsNothing);
+  });
+
   testWidgets('pull-to-refresh reloads and replaces detail data', (
     tester,
   ) async {

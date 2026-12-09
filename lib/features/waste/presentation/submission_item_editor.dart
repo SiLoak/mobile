@@ -1,6 +1,8 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:siloak_mobile/app/theme/app_colors.dart';
+import 'package:siloak_mobile/app/theme/app_spacing.dart';
 import 'package:siloak_mobile/core/widgets/app_card.dart';
 import 'package:siloak_mobile/features/waste/domain/waste_type.dart';
 
@@ -12,6 +14,7 @@ class SubmissionItemEditor extends StatelessWidget {
     required this.onWeightChanged,
     required this.onRemove,
     this.errorText,
+    this.warningText,
   });
 
   final WasteType wasteType;
@@ -19,6 +22,7 @@ class SubmissionItemEditor extends StatelessWidget {
   final ValueChanged<String> onWeightChanged;
   final VoidCallback onRemove;
   final String? errorText;
+  final String? warningText;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +44,15 @@ class SubmissionItemEditor extends StatelessWidget {
               ),
             ],
           ),
+          if (warningText != null) ...[
+            Text(
+              warningText!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.warning,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           TextField(
             key: ValueKey('weight-${wasteType.id}'),
             controller: weightController,

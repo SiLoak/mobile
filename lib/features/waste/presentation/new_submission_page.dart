@@ -17,9 +17,26 @@ import 'package:siloak_mobile/features/waste/domain/waste_type.dart';
 import 'package:siloak_mobile/features/waste/presentation/submission_item_editor.dart';
 
 class NewSubmissionPage extends StatefulWidget {
-  const NewSubmissionPage({super.key, this.apiClient});
+  const NewSubmissionPage({
+    super.key,
+    this.apiClient,
+    this.initialDraft,
+    this.onSubmitDraft,
+    this.pageTitle = 'Ajukan Setoran',
+    this.pageDescription = 'Pilih barang yang akan disetorkan, masukkan perkiraan berat, lalu tentukan titik pengumpulan.',
+    this.submitLabel = 'Ajukan Setoran',
+    this.confirmDiscardChanges = false,
+    this.submissionEnabled = true,
+  });
 
   final WasteApiClient? apiClient;
+  final SubmissionDraft? initialDraft;
+  final Future<void> Function(SubmissionDraft draft)? onSubmitDraft;
+  final String pageTitle;
+  final String pageDescription;
+  final String submitLabel;
+  final bool confirmDiscardChanges;
+  final bool submissionEnabled;
 
   @override
   State<NewSubmissionPage> createState() => _NewSubmissionPageState();
@@ -44,14 +61,31 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
   bool _catalogLoading = true;
   bool _pointsLoading = true;
   bool _submitting = false;
+  bool _allowPop = false;
 
   @override
   void initState() {
     super.initState();
     _ownsApiClient = widget.apiClient == null;
     _apiClient = widget.apiClient ?? WasteApiClient();
+    _initializeFromDraft(widget.initialDraft);
     _loadWasteTypes();
     _loadCollectionPoints();
+  }
+
+  void _initializeFromDraft(SubmissionDraft? draft) {
+    if (draft == null) return;
+    _selectedPoint = draft.collectionPoint;
+    _preference = draft.incentivePreference;
+    for (final item in draft.items) {
+      final type =
+          item.wasteType ??
+          WasteType(id: item.wasteTypeId, name: 'Jenis #${item.wasteTypeId}');
+      _selectedTypes[item.wasteTypeId] = type;
+      _weightControllers[item.wasteTypeId] = TextEditingController(
+        text: item.estimatedWeightKg.toString(),
+      );
+    }
   }
 
   @override
@@ -74,6 +108,11 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
       if (!mounted) return;
       setState(() {
         _wasteTypes = page.results;
+        for (final type in page.results) {
+          if (_selectedTypes.containsKey(type.id)) {
+            _selectedTypes[type.id] = type;
+          }
+        }
         _catalogLoading = false;
       });
     } on WasteApiException catch (error) {
@@ -101,6 +140,15 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
       if (!mounted) return;
       setState(() {
         _collectionPoints = page.results;
+        final existingPointId = _selectedPoint?.id;
+        if (existingPointId != null) {
+          for (final point in page.results) {
+            if (point.id == existingPointId) {
+              _selectedPoint = point;
+              break;
+            }
+          }
+        }
         _pointsLoading = false;
       });
     } on WasteApiException catch (error) {
@@ -186,8 +234,47 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
   );
 
   bool get _formIsValid {
+    if (_catalogLoading ||
+        _pointsLoading ||
+        _catalogError != null ||
+        _pointsError != null ||
+        _wasteTypes == null ||
+        _collectionPoints == null) {
+      return false;
+    }
     if (!_draft.validate().isValid) return false;
-    return _selectedTypes.keys.every((id) => _weightValue(id) != null);
+    if (!_selectedTypes.keys.every(
+      (id) => _wasteTypes!.any((type) => type.id == id),
+    )) {
+      return false;
+    }
+    return _selectedTypes.keys.every((id) => _weightValue(id) != null) &&
+        _collectionPoints!.any((point) => point.id == _selectedPoint?.id);
+  }
+
+  bool get _hasUnsavedChanges {
+    final initialDraft = widget.initialDraft;
+    if (initialDraft == null) return false;
+    return !_draftsEqual(_draft, initialDraft);
+  }
+
+  bool _draftsEqual(SubmissionDraft first, SubmissionDraft second) {
+    if (first.collectionPoint?.id != second.collectionPoint?.id ||
+        first.incentivePreference != second.incentivePreference ||
+        first.items.length != second.items.length) {
+      return false;
+    }
+    final firstItems = {
+      for (final item in first.items) item.wasteTypeId: item.estimatedWeightKg,
+    };
+    final secondItems = {
+      for (final item in second.items) item.wasteTypeId: item.estimatedWeightKg,
+    };
+    if (firstItems.length != secondItems.length) return false;
+    for (final entry in firstItems.entries) {
+      if (secondItems[entry.key] != entry.value) return false;
+    }
+    return true;
   }
 
   bool get _hasAllIncentiveRates =>
@@ -215,6 +302,13 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
     });
 
     try {
+      final onSubmitDraft = widget.onSubmitDraft;
+      if (onSubmitDraft != null) {
+        await onSubmitDraft(_draft);
+        if (!mounted) return;
+        setState(() => _submitting = false);
+        return;
+      }
       final submission = await _apiClient.createSubmission(_draft);
       if (!mounted) return;
       final id = submission?.id.trim();
@@ -249,43 +343,84 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
     final theme = Theme.of(context);
     final pageBottom = AppSpacing.xl + MediaQuery.viewInsetsOf(context).bottom;
 
-    return PageBody(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.page,
-        AppSpacing.lg,
-        AppSpacing.page,
-        pageBottom,
+    return PopScope<Object?>(
+      canPop:
+          !widget.confirmDiscardChanges ||
+          !_hasUnsavedChanges ||
+          _allowPop ||
+          _submitting,
+      onPopInvokedWithResult: _onPopInvoked,
+      child: PageBody(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          AppSpacing.lg,
+          AppSpacing.page,
+          pageBottom,
+        ),
+        children: [
+          PageHeader(
+            title: widget.pageTitle,
+            description: widget.pageDescription,
+          ),
+          const SectionTitle(title: 'Pilih Jenis Barang'),
+          _buildCatalog(theme),
+          const SectionTitle(title: 'Perkiraan Berat'),
+          _buildSelectedWeights(),
+          const SectionTitle(title: 'Titik Pengumpulan'),
+          _buildCollectionPoints(theme),
+          const SectionTitle(title: 'Alokasi Insentif'),
+          _buildIncentiveOptions(theme),
+          const SectionTitle(title: 'Ringkasan Setoran'),
+          _buildSummary(theme, draft),
+          if (_submitError != null) _buildSubmitError(theme),
+          FilledButton.icon(
+            key: const ValueKey('submit-waste'),
+            onPressed: !_formIsValid || _submitting || !widget.submissionEnabled
+                ? null
+                : _submit,
+            icon: _submitting
+                ? const SizedBox(
+                    height: 18,
+                    width: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.send_outlined),
+            label: Text(_submitting ? 'Menyimpan...' : widget.submitLabel),
+          ),
+        ],
       ),
-      children: [
-        const PageHeader(
-          title: 'Ajukan Setoran',
-          description: 'Pilih barang yang akan disetorkan, masukkan perkiraan berat, lalu tentukan titik pengumpulan.',
-        ),
-        const SectionTitle(title: 'Pilih Jenis Barang'),
-        _buildCatalog(theme),
-        const SectionTitle(title: 'Perkiraan Berat'),
-        _buildSelectedWeights(),
-        const SectionTitle(title: 'Titik Pengumpulan'),
-        _buildCollectionPoints(theme),
-        const SectionTitle(title: 'Alokasi Insentif'),
-        _buildIncentiveOptions(theme),
-        const SectionTitle(title: 'Ringkasan Setoran'),
-        _buildSummary(theme, draft),
-        if (_submitError != null) _buildSubmitError(theme),
-        FilledButton.icon(
-          key: const ValueKey('submit-waste'),
-          onPressed: !_formIsValid || _submitting ? null : _submit,
-          icon: _submitting
-              ? const SizedBox(
-                  height: 18,
-                  width: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.send_outlined),
-          label: Text(_submitting ? 'Mengirim...' : 'Ajukan Setoran'),
-        ),
-      ],
     );
+  }
+
+  Future<void> _onPopInvoked(bool didPop, Object? result) async {
+    if (didPop ||
+        !widget.confirmDiscardChanges ||
+        !_hasUnsavedChanges ||
+        _submitting) {
+      return;
+    }
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Buang perubahan?'),
+        content: const Text('Perubahan yang belum disimpan akan hilang.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Lanjut Edit'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Buang Perubahan'),
+          ),
+        ],
+      ),
+    );
+    if (discard != true || !mounted) return;
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.pop();
+    });
   }
 
   Widget _buildCatalog(ThemeData theme) {
@@ -438,6 +573,7 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
               key: ValueKey('submission-item-${entry.key}'),
               wasteType: entry.value,
               weightController: _weightControllers[entry.key]!,
+              warningText: _isWasteTypeAvailable(entry.key) ? null : 'Jenis ini tidak tersedia di katalog. Hapus atau pilih pengganti sebelum menyimpan.',
               errorText: _weightError(entry.key),
               onWeightChanged: (_) => _onWeightChanged(entry.key),
               onRemove: () => _removeWasteType(entry.key),
@@ -474,18 +610,41 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
       );
     }
     if (_collectionPoints == null || _collectionPoints!.isEmpty) {
-      return const AppCard(
-        key: ValueKey('empty-collection-points'),
+      final previousPointWarning = _selectedPoint == null
+          ? null
+          : _selectedPoint!.id.isEmpty
+          ? 'Titik sebelumnya tidak tersedia. Pilih titik lain jika ada.'
+          : 'Titik sebelumnya (ID ${_selectedPoint!.id}) tidak tersedia. Pilih titik lain jika ada.';
+      return AppCard(
+        key: const ValueKey('empty-collection-points'),
         child: EmptyState(
           icon: Icons.location_off_outlined,
           title: 'Belum ada titik pengumpulan',
-          message: 'Titik pengumpulan belum tersedia untuk dipilih.',
+          message:
+              previousPointWarning ??
+              'Titik pengumpulan belum tersedia untuk dipilih.',
         ),
       );
     }
 
+    final selectedPointAvailable = _collectionPoints!.any(
+      (point) => point.id == _selectedPoint?.id,
+    );
     return Column(
       children: [
+        if (_selectedPoint != null && !selectedPointAvailable) ...[
+          AppCard(
+            child: Text(
+              _selectedPoint!.id.isEmpty
+                  ? 'Titik sebelumnya tidak tersedia. Pilih titik pengumpulan lain.'
+                  : 'Titik sebelumnya (ID ${_selectedPoint!.id}) tidak tersedia. Pilih titik pengumpulan lain.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.warning,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         for (final point in _collectionPoints!)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -494,6 +653,9 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
       ],
     );
   }
+
+  bool _isWasteTypeAvailable(String id) =>
+      _wasteTypes?.any((type) => type.id == id) ?? false;
 
   Widget _buildCollectionPointOption(CollectionPoint point, ThemeData theme) {
     final selected = _selectedPoint?.id == point.id;
@@ -673,7 +835,11 @@ class _NewSubmissionPageState extends State<NewSubmissionPage> {
           _summaryRow(
             theme,
             'Titik pengumpulan',
-            _selectedPoint?.name ?? 'Belum dipilih',
+            _selectedPoint == null
+                ? 'Belum dipilih'
+                : _selectedPoint!.name.isEmpty
+                ? 'ID ${_selectedPoint!.id}'
+                : _selectedPoint!.name,
           ),
           const SizedBox(height: AppSpacing.sm),
           _summaryRow(theme, 'Alokasi insentif', _preference.label),

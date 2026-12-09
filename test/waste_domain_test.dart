@@ -70,6 +70,23 @@ void main() {
     );
   });
 
+  test('draft rejects non-finite estimated weights', () {
+    final draft = SubmissionDraft(
+      items: [
+        SubmissionItem(wasteTypeId: '1', estimatedWeightKg: double.nan),
+        SubmissionItem(wasteTypeId: '2', estimatedWeightKg: double.infinity),
+      ],
+      collectionPoint: point,
+      incentivePreference: IncentivePreference.wallet,
+    );
+
+    expect(
+      draft.validate().errors,
+      contains('Berat perkiraan harus berupa angka yang valid.'),
+    );
+    expect(draft.validate().isValid, isFalse);
+  });
+
   test('draft rejects more than six unique waste types', () {
     final draft = SubmissionDraft(
       items: List.generate(
