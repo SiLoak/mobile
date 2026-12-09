@@ -7,6 +7,7 @@ import 'package:siloak_mobile/core/widgets/app_card.dart';
 import 'package:siloak_mobile/core/widgets/empty_state.dart';
 import 'package:siloak_mobile/core/widgets/feature_placeholder.dart';
 import 'package:siloak_mobile/core/widgets/page_body.dart';
+import 'package:siloak_mobile/features/location/presentation/nearest_point_card.dart';
 
 class DashboardPage extends StatelessWidget {
   const DashboardPage({super.key});
@@ -78,6 +79,8 @@ class DashboardPage extends StatelessWidget {
             ),
           ],
         ),
+        const SectionTitle(title: 'Titik terdekat'),
+        const NearestPointCard(),
         const SectionTitle(title: 'Pickup aktif'),
         AppCard(
           child: EmptyState(

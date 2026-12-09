@@ -58,7 +58,8 @@ class LocationApiClient {
   /// Active collection points, optionally filtered by [query] (name or
   /// address), [category], [openNow], and [radiusKm], and measured from
   /// [origin]. With an origin the server sorts the nearest point first unless
-  /// [sortByName]; [radiusKm] only applies with an origin.
+  /// [sortByName]; [radiusKm] only applies with an origin. [limit] caps the
+  /// number of results, e.g. 1 for just the nearest point.
   Future<PointsResponse> fetchPoints({
     String? query,
     GeoPoint? origin,
@@ -66,6 +67,7 @@ class LocationApiClient {
     bool openNow = false,
     double? radiusKm,
     bool sortByName = false,
+    int? limit,
   }) async {
     final trimmed = query?.trim() ?? '';
     final response = await _get(
@@ -76,6 +78,7 @@ class LocationApiClient {
         if (origin != null && radiusKm != null) 'radius': _number(radiusKm),
         if (category != null && category.isNotEmpty) 'category': category,
         if (openNow) 'open_now': '1',
+        if (limit != null && limit > 0) 'limit': '$limit',
       }),
       'Gagal memuat titik pengumpulan.',
     );
